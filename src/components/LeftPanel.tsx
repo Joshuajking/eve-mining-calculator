@@ -38,7 +38,7 @@ export default function LeftPanel(props: Props) {
           className={`tab-btn ${tab === 'ships' ? 'active' : ''}`}
           onClick={() => setTab('ships')}
         >
-          Ship Profiles
+          Ships
           <span className="tab-count">{props.ships.length}</span>
         </button>
         <button

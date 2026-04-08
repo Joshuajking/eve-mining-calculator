@@ -49,9 +49,14 @@ html, body, #root {
   border-bottom: 1px solid var(--gold-dim);
   padding: 12px 24px;
   flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
 }
 
-.header-inner { display: flex; align-items: baseline; gap: 16px; }
+.header-inner { display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap; }
 
 .app-title {
   font-size: 20px;
@@ -388,24 +393,30 @@ html, body, #root {
   display: flex;
   border-bottom: 1px solid var(--border-bright);
   flex-shrink: 0;
+  overflow-x: auto;
+  scrollbar-width: none;        /* Firefox */
+  -ms-overflow-style: none;     /* IE/Edge */
 }
+.tab-bar::-webkit-scrollbar { display: none; } /* Chrome/Safari */
 
 .tab-btn {
-  flex: 1;
+  flex: 1 0 auto;             /* grow but never shrink below content width */
+  min-width: max-content;
   background: transparent;
   border: none;
   border-bottom: 2px solid transparent;
   color: var(--text-secondary);
   cursor: pointer;
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 600;
-  letter-spacing: 0.06em;
-  padding: 10px 8px 8px;
+  letter-spacing: 0.05em;
+  padding: 10px 12px 8px;
   text-transform: uppercase;
+  white-space: nowrap;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 5px;
   transition: color 0.15s, border-color 0.15s;
 }
 .tab-btn:hover { color: var(--text-primary); }
@@ -728,8 +739,9 @@ input[type="checkbox"]:checked + .toggle-switch::after {
   background: var(--bg-panel);
   border: 1px solid var(--border-bright);
   border-radius: var(--radius);
-  min-width: 220px;
-  z-index: 200;
+  min-width: 240px;
+  max-width: min(320px, calc(100vw - 16px));
+  z-index: 1000;
   box-shadow: 0 6px 24px rgba(0,0,0,0.6);
   overflow: hidden;
 }
@@ -1090,4 +1102,17 @@ input[type="checkbox"]:checked + .toggle-switch::after {
   .app-main { grid-template-columns: 1fr; }
   .left-col { flex-direction: row; flex-wrap: wrap; }
   .left-panel { min-width: 280px; flex: 1; }
+}
+
+@media (max-width: 600px) {
+  .app-header { padding: 10px 14px; gap: 8px; }
+  .header-sub { display: none; }
+  .app-title { font-size: 16px; }
+  .esi-active-char { padding: 4px 8px; }
+  .character-name { max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .esi-dropdown { right: -8px; }
+  /* Hide count badges when panel is too narrow for 3 tabs */
+  .tab-count { display: none; }
+  /* Tighten tab padding so 3 labels fit in 280px */
+  .tab-btn { padding: 10px 8px 8px; letter-spacing: 0.03em; }
 }
