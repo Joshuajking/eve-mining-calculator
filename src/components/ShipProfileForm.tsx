@@ -22,6 +22,8 @@ const DEFAULT: Omit<ShipProfile, 'id'> = {
   droneCount: 5,
   yieldPerDrone: 50,
   droneCycle: 60,
+  droneResidueChance: 0,
+  droneResidueVolumeMultiplier: 0,
 };
 
 export default function ShipProfileForm({ initial, onSave, onCancel }: Props) {
@@ -117,6 +119,16 @@ export default function ShipProfileForm({ initial, onSave, onCancel }: Props) {
             {numField('Yield / drone', 'yieldPerDrone', 'm³')}
           </div>
           {numField('Drone cycle', 'droneCycle', 'sec')}
+          <div className="form-section-label" style={{ marginTop: 4 }}>Drone Residue</div>
+          <div className="form-row">
+            {numField('Residue probability', 'droneResidueChance', '%', 0.1)}
+            {numField('Volume multiplier', 'droneResidueVolumeMultiplier', 'x', 0.01)}
+          </div>
+          <p className="field-hint">
+            When residue fires, asteroid loses an extra&nbsp;
+            <strong>{(form.droneResidueChance / 100 * form.droneResidueVolumeMultiplier * 100).toFixed(1)}%</strong>
+            &nbsp;of drone yield as waste.
+          </p>
         </div>
       )}
 

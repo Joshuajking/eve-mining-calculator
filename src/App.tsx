@@ -35,6 +35,8 @@ function migrateV1(): { ships: ShipProfile[]; fleets: FleetProfile[] } | null {
         droneCount: 5,
         yieldPerDrone: 50,
         droneCycle: 60,
+        droneResidueChance: 0,
+        droneResidueVolumeMultiplier: 0,
       });
       fleets.push({
         id: String(p.id ?? crypto.randomUUID()),

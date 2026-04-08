@@ -20,8 +20,11 @@ export interface ShipProfile {
   // Mining drones (per-ship toggle)
   dronesEnabled: boolean;
   droneCount: number;
-  yieldPerDrone: number;  // m³ per drone per cycle
-  droneCycle: number;     // seconds (typically 60s)
+  yieldPerDrone: number;              // m³ per drone per cycle
+  droneCycle: number;                 // seconds (typically 60s)
+  droneResidueChance: number;         // % probability residue occurs per cycle (0–100)
+  droneResidueVolumeMultiplier: number; // extra ore destroyed from asteroid when residue fires
+                                       // e.g. 0.15 = 15% of drone yield is also destroyed
 }
 
 // ── Fleet ─────────────────────────────────────────────────────────────────────
@@ -58,9 +61,10 @@ export interface GroupStat {
 }
 
 export interface FleetStats {
-  fleetYieldPerSec: number;
+  fleetYieldPerSec: number;      // m³/sec into cargo (for cargo-full time)
+  fleetDepletionPerSec: number;  // m³/sec asteroid loses (yield + drone residue waste)
   groupStats: GroupStat[];
-  cargoFullTimeSec: number; // minimum (fastest-filling ship)
+  cargoFullTimeSec: number;      // fastest-filling ship in fleet
   boosted: boolean;
 }
 
