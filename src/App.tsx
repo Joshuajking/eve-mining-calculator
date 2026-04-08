@@ -1,60 +1,117 @@
 import { useState, useEffect } from 'react';
-import type { FleetProfile, AsteroidRow } from './types';
-import ProfileManager from './components/ProfileManager';
+import type { ShipProfile, FleetProfile, AsteroidRow } from './types';
+import LeftPanel from './components/LeftPanel';
 import ScanInput from './components/ScanInput';
 import ResultsTable from './components/ResultsTable';
 import './styles/app.css';
 
-const STORAGE_PROFILES = 'emc_profiles';
-const STORAGE_ACTIVE = 'emc_active_profile_id';
+const KEY_SHIPS  = 'emc_ship_profiles';
+const KEY_FLEETS = 'emc_fleet_profiles';
+const KEY_ACTIVE = 'emc_active_fleet_id';
 
-function loadProfiles(): FleetProfile[] {
+// ── Migration from v1 flat FleetProfile format ────────────────────────────────
+function migrateV1(): { ships: ShipProfile[]; fleets: FleetProfile[] } | null {
+  const raw = localStorage.getItem('emc_profiles');
+  if (!raw) return null;
   try {
-    const raw = localStorage.getItem(STORAGE_PROFILES);
-    return raw ? JSON.parse(raw) : [];
+    const old = JSON.parse(raw) as Array<Record<string, unknown>>;
+    const ships: ShipProfile[] = [];
+    const fleets: FleetProfile[] = [];
+    for (const p of old) {
+      const shipId = crypto.randomUUID();
+      ships.push({
+        id: shipId,
+        name: String(p.name ?? 'Migrated Ship'),
+        shipType: String(p.shipType ?? ''),
+        cargoSize: Number(p.cargoSize ?? 10000),
+        residueChance: Number(p.residueChance ?? 0),
+        critChance: Number(p.critChance ?? 0),
+        critBonusYield: Number(p.critBonusYield ?? 0),
+        turretsEnabled: true,
+        turretsPerShip: Number(p.turretsPerShip ?? 1),
+        yieldPerTurret: Number(p.yieldPerTurret ?? 0),
+        turretCycle: Number(p.cycleDuration ?? 60),
+        dronesEnabled: false,
+        droneCount: 5,
+        yieldPerDrone: 50,
+        droneCycle: 60,
+      });
+      fleets.push({
+        id: String(p.id ?? crypto.randomUUID()),
+        name: String(p.name ?? 'Migrated Fleet'),
+        entries: [{ shipProfileId: shipId, count: Number(p.numShips ?? 1) }],
+        boost: { active: false, cycleTimeReduction: 0, yieldBonus: 0, extraTurrets: 0, residueReduction: 0 },
+      });
+    }
+    localStorage.removeItem('emc_profiles');
+    localStorage.removeItem('emc_active_profile_id');
+    return { ships, fleets };
   } catch {
-    return [];
+    return null;
   }
 }
 
-function loadActiveId(): string | null {
-  return localStorage.getItem(STORAGE_ACTIVE);
+function loadJSON<T>(key: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function initState(): { ships: ShipProfile[]; fleets: FleetProfile[]; activeId: string | null } {
+  const migrated = migrateV1();
+  if (migrated) {
+    localStorage.setItem(KEY_SHIPS, JSON.stringify(migrated.ships));
+    localStorage.setItem(KEY_FLEETS, JSON.stringify(migrated.fleets));
+    return { ...migrated, activeId: migrated.fleets[0]?.id ?? null };
+  }
+  return {
+    ships:    loadJSON<ShipProfile[]>(KEY_SHIPS, []),
+    fleets:   loadJSON<FleetProfile[]>(KEY_FLEETS, []),
+    activeId: localStorage.getItem(KEY_ACTIVE),
+  };
 }
 
 export default function App() {
-  const [profiles, setProfiles] = useState<FleetProfile[]>(loadProfiles);
-  const [activeId, setActiveId] = useState<string | null>(loadActiveId);
+  const init = initState();
+  const [ships,    setShips]    = useState<ShipProfile[]>(init.ships);
+  const [fleets,   setFleets]   = useState<FleetProfile[]>(init.fleets);
+  const [activeId, setActiveId] = useState<string | null>(init.activeId);
   const [asteroids, setAsteroids] = useState<AsteroidRow[]>([]);
 
+  useEffect(() => { localStorage.setItem(KEY_SHIPS,  JSON.stringify(ships));  }, [ships]);
+  useEffect(() => { localStorage.setItem(KEY_FLEETS, JSON.stringify(fleets)); }, [fleets]);
   useEffect(() => {
-    localStorage.setItem(STORAGE_PROFILES, JSON.stringify(profiles));
-  }, [profiles]);
-
-  useEffect(() => {
-    if (activeId) localStorage.setItem(STORAGE_ACTIVE, activeId);
-    else localStorage.removeItem(STORAGE_ACTIVE);
+    if (activeId) localStorage.setItem(KEY_ACTIVE, activeId);
+    else localStorage.removeItem(KEY_ACTIVE);
   }, [activeId]);
 
-  function addProfile(p: FleetProfile) {
-    setProfiles((prev) => [...prev, p]);
-    setActiveId(p.id);
+  // Ship CRUD
+  function addShip(s: ShipProfile)  { setShips((p) => [...p, s]); }
+  function editShip(s: ShipProfile) { setShips((p) => p.map((x) => (x.id === s.id ? s : x))); }
+  function deleteShip(id: string) {
+    setShips((p) => p.filter((x) => x.id !== id));
+    // Remove this ship from any fleet entries
+    setFleets((p) => p.map((f) => ({
+      ...f,
+      entries: f.entries.filter((e) => e.shipProfileId !== id),
+    })));
   }
 
-  function editProfile(p: FleetProfile) {
-    setProfiles((prev) => prev.map((x) => (x.id === p.id ? p : x)));
-  }
-
-  function deleteProfile(id: string) {
-    setProfiles((prev) => {
-      const remaining = prev.filter((x) => x.id !== id);
-      if (activeId === id) {
-        setActiveId(remaining.length > 0 ? remaining[0].id : null);
-      }
+  // Fleet CRUD
+  function addFleet(f: FleetProfile)  { setFleets((p) => [...p, f]); setActiveId(f.id); }
+  function editFleet(f: FleetProfile) { setFleets((p) => p.map((x) => (x.id === f.id ? f : x))); }
+  function deleteFleet(id: string) {
+    setFleets((p) => {
+      const remaining = p.filter((x) => x.id !== id);
+      if (activeId === id) setActiveId(remaining[0]?.id ?? null);
       return remaining;
     });
   }
 
-  const activeProfile = profiles.find((p) => p.id === activeId) ?? null;
+  const activeFleet = fleets.find((f) => f.id === activeId) ?? null;
 
   return (
     <div className="app">
@@ -63,25 +120,33 @@ export default function App() {
           <h1 className="app-title">
             <span className="title-eve">EVE</span> Mining Fleet Calculator
           </h1>
-          <span className="header-sub">Asteroid field completion times for your fleet</span>
+          <span className="header-sub">Theory-craft mining fleets · Asteroid field completion times</span>
         </div>
       </header>
 
       <main className="app-main">
         <div className="left-col">
-          <ProfileManager
-            profiles={profiles}
-            activeId={activeId}
-            onSelect={setActiveId}
-            onAdd={addProfile}
-            onEdit={editProfile}
-            onDelete={deleteProfile}
+          <LeftPanel
+            ships={ships}
+            fleets={fleets}
+            activeFleetId={activeId}
+            onSelectFleet={setActiveId}
+            onAddShip={addShip}
+            onEditShip={editShip}
+            onDeleteShip={deleteShip}
+            onAddFleet={addFleet}
+            onEditFleet={editFleet}
+            onDeleteFleet={deleteFleet}
           />
           <ScanInput onParsed={setAsteroids} />
         </div>
 
         <div className="right-col">
-          <ResultsTable asteroids={asteroids} profile={activeProfile} />
+          <ResultsTable
+            asteroids={asteroids}
+            fleet={activeFleet}
+            shipProfiles={ships}
+          />
         </div>
       </main>
     </div>
