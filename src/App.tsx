@@ -9,11 +9,13 @@ import EsiCallback from './components/EsiCallback';
 import './styles/app.css';
 
 // ── localStorage keys ─────────────────────────────────────────────────────────
-const KEY_SHIPS    = 'emc_ship_profiles';
-const KEY_FLEETS   = 'emc_fleet_profiles';
-const KEY_ACTIVE   = 'emc_active_fleet_id';
-const KEY_ESI_AUTH = 'emc_esi_auth';
-const KEY_ESI_SKILLS = 'emc_esi_skills';
+const KEY_SHIPS        = 'emc_ship_profiles';
+const KEY_FLEETS       = 'emc_fleet_profiles';
+const KEY_ACTIVE       = 'emc_active_fleet_id';
+const KEY_CHARACTERS   = 'emc_esi_characters';          // StoredAuth[]
+const KEY_SKILLS       = 'emc_esi_skills_map';          // Record<charId, StoredSkills>
+const KEY_ACTIVE_CHAR  = 'emc_esi_active_char_id';      // number (as string)
+const KEY_CHAR_ASSIGN  = 'emc_char_assignments';        // Record<charId, shipProfileId>
 
 // ── Migration from v1 flat FleetProfile format ────────────────────────────────
 function migrateV1(): { ships: ShipProfile[]; fleets: FleetProfile[] } | null {
@@ -38,11 +40,8 @@ function migrateV1(): { ships: ShipProfile[]; fleets: FleetProfile[] } | null {
         yieldPerTurret: Number(p.yieldPerTurret ?? 0),
         turretCycle: Number(p.cycleDuration ?? 60),
         dronesEnabled: false,
-        droneCount: 5,
-        yieldPerDrone: 50,
-        droneCycle: 60,
-        droneResidueChance: 0,
-        droneResidueVolumeMultiplier: 0,
+        droneCount: 5, yieldPerDrone: 50, droneCycle: 60,
+        droneResidueChance: 0, droneResidueVolumeMultiplier: 0,
       });
       fleets.push({
         id: String(p.id ?? crypto.randomUUID()),
@@ -54,32 +53,52 @@ function migrateV1(): { ships: ShipProfile[]; fleets: FleetProfile[] } | null {
     localStorage.removeItem('emc_profiles');
     localStorage.removeItem('emc_active_profile_id');
     return { ships, fleets };
-  } catch {
-    return null;
-  }
+  } catch { return null; }
+}
+
+// Migrate single-character v1 ESI auth to the new multi-char array format
+function migrateEsiV1(): { characters: StoredAuth[]; skillsMap: Record<number, StoredSkills> } | null {
+  const authRaw   = localStorage.getItem('emc_esi_auth');
+  const skillsRaw = localStorage.getItem('emc_esi_skills');
+  if (!authRaw) return null;
+  try {
+    const auth: StoredAuth     = JSON.parse(authRaw);
+    const skills: StoredSkills = skillsRaw ? JSON.parse(skillsRaw) : { skills: {}, fetchedAt: 0 };
+    localStorage.removeItem('emc_esi_auth');
+    localStorage.removeItem('emc_esi_skills');
+    return { characters: [auth], skillsMap: { [auth.characterId]: skills } };
+  } catch { return null; }
 }
 
 function loadJSON<T>(key: string, fallback: T): T {
   try {
     const raw = localStorage.getItem(key);
     return raw ? (JSON.parse(raw) as T) : fallback;
-  } catch {
-    return fallback;
-  }
+  } catch { return fallback; }
 }
 
-function initState(): { ships: ShipProfile[]; fleets: FleetProfile[]; activeId: string | null } {
+function initState() {
   const migrated = migrateV1();
+  const ships    = migrated?.ships   ?? loadJSON<ShipProfile[]>(KEY_SHIPS, []);
+  const fleets   = migrated?.fleets  ?? loadJSON<FleetProfile[]>(KEY_FLEETS, []);
+  const activeId = localStorage.getItem(KEY_ACTIVE);
   if (migrated) {
-    localStorage.setItem(KEY_SHIPS, JSON.stringify(migrated.ships));
-    localStorage.setItem(KEY_FLEETS, JSON.stringify(migrated.fleets));
-    return { ...migrated, activeId: migrated.fleets[0]?.id ?? null };
+    localStorage.setItem(KEY_SHIPS, JSON.stringify(ships));
+    localStorage.setItem(KEY_FLEETS, JSON.stringify(fleets));
   }
-  return {
-    ships:    loadJSON<ShipProfile[]>(KEY_SHIPS, []),
-    fleets:   loadJSON<FleetProfile[]>(KEY_FLEETS, []),
-    activeId: localStorage.getItem(KEY_ACTIVE),
-  };
+
+  const esiMigrated = migrateEsiV1();
+  const characters  = esiMigrated?.characters ?? loadJSON<StoredAuth[]>(KEY_CHARACTERS, []);
+  const skillsMap   = esiMigrated?.skillsMap  ?? loadJSON<Record<number, StoredSkills>>(KEY_SKILLS, {});
+  if (esiMigrated) {
+    localStorage.setItem(KEY_CHARACTERS, JSON.stringify(characters));
+    localStorage.setItem(KEY_SKILLS, JSON.stringify(skillsMap));
+  }
+
+  const activeCharId   = Number(localStorage.getItem(KEY_ACTIVE_CHAR)) || characters[0]?.characterId || null;
+  const charAssignments = loadJSON<Record<number, string>>(KEY_CHAR_ASSIGN, {});
+
+  return { ships, fleets, activeId, characters, skillsMap, activeCharId, charAssignments };
 }
 
 // ── App ───────────────────────────────────────────────────────────────────────
@@ -91,28 +110,26 @@ export default function App() {
   const [activeId,  setActiveId]  = useState<string | null>(init.activeId);
   const [asteroids, setAsteroids] = useState<AsteroidRow[]>([]);
 
-  // ESI auth state
-  const [esiAuth,   setEsiAuth]   = useState<StoredAuth   | null>(() => loadJSON(KEY_ESI_AUTH, null));
-  const [esiSkills, setEsiSkills] = useState<StoredSkills | null>(() => loadJSON(KEY_ESI_SKILLS, null));
+  // Multi-character ESI state
+  const [characters,    setCharacters]    = useState<StoredAuth[]>(init.characters);
+  const [skillsMap,     setSkillsMap]     = useState<Record<number, StoredSkills>>(init.skillsMap);
+  const [activeCharId,  setActiveCharId]  = useState<number | null>(init.activeCharId as number | null);
+  const [charAssignments, setCharAssignments] = useState<Record<number, string>>(init.charAssignments);
 
-  // Persist fleets/ships
+  // Persist
   useEffect(() => { localStorage.setItem(KEY_SHIPS,  JSON.stringify(ships));  }, [ships]);
   useEffect(() => { localStorage.setItem(KEY_FLEETS, JSON.stringify(fleets)); }, [fleets]);
   useEffect(() => {
     if (activeId) localStorage.setItem(KEY_ACTIVE, activeId);
     else localStorage.removeItem(KEY_ACTIVE);
   }, [activeId]);
-
-  // Persist ESI auth
+  useEffect(() => { localStorage.setItem(KEY_CHARACTERS, JSON.stringify(characters)); }, [characters]);
+  useEffect(() => { localStorage.setItem(KEY_SKILLS, JSON.stringify(skillsMap)); }, [skillsMap]);
   useEffect(() => {
-    if (esiAuth) localStorage.setItem(KEY_ESI_AUTH, JSON.stringify(esiAuth));
-    else localStorage.removeItem(KEY_ESI_AUTH);
-  }, [esiAuth]);
-
-  useEffect(() => {
-    if (esiSkills) localStorage.setItem(KEY_ESI_SKILLS, JSON.stringify(esiSkills));
-    else localStorage.removeItem(KEY_ESI_SKILLS);
-  }, [esiSkills]);
+    if (activeCharId) localStorage.setItem(KEY_ACTIVE_CHAR, String(activeCharId));
+    else localStorage.removeItem(KEY_ACTIVE_CHAR);
+  }, [activeCharId]);
+  useEffect(() => { localStorage.setItem(KEY_CHAR_ASSIGN, JSON.stringify(charAssignments)); }, [charAssignments]);
 
   // Ship CRUD
   function addShip(s: ShipProfile)  { setShips((p) => [...p, s]); }
@@ -133,20 +150,35 @@ export default function App() {
     });
   }
 
-  // ESI auth handlers
+  // ESI handlers
   function handleEsiSuccess(auth: StoredAuth, skills: StoredSkills) {
-    setEsiAuth(auth);
-    setEsiSkills(skills);
+    setCharacters((prev) => {
+      const exists = prev.find((c) => c.characterId === auth.characterId);
+      return exists
+        ? prev.map((c) => (c.characterId === auth.characterId ? auth : c))
+        : [...prev, auth];
+    });
+    setSkillsMap((prev) => ({ ...prev, [auth.characterId]: skills }));
+    setActiveCharId(auth.characterId);
   }
 
-  function handleLogout() {
-    setEsiAuth(null);
-    setEsiSkills(null);
+  function handleLogoutChar(charId: number) {
+    setCharacters((prev) => {
+      const remaining = prev.filter((c) => c.characterId !== charId);
+      if (activeCharId === charId) setActiveCharId(remaining[0]?.characterId ?? null);
+      return remaining;
+    });
+    setSkillsMap((prev) => { const m = { ...prev }; delete m[charId]; return m; });
+    setCharAssignments((prev) => { const m = { ...prev }; delete m[charId]; return m; });
   }
 
-  const activeFleet = fleets.find((f) => f.id === activeId) ?? null;
+  function handleAssignShip(charId: number, shipProfileId: string) {
+    setCharAssignments((prev) => ({ ...prev, [charId]: shipProfileId }));
+  }
 
-  // ── Handle /callback route ──────────────────────────────────────────────────
+  const activeFleet    = fleets.find((f) => f.id === activeId) ?? null;
+  const activeSkills   = activeCharId ? (skillsMap[activeCharId] ?? null) : null;
+
   if (window.location.pathname === '/callback') {
     return <EsiCallback onSuccess={handleEsiSuccess} />;
   }
@@ -161,7 +193,12 @@ export default function App() {
           <span className="header-sub">Theory-craft mining fleets · Asteroid field completion times</span>
         </div>
         <div className="header-right">
-          <EsiLogin auth={esiAuth} onLogout={handleLogout} />
+          <EsiLogin
+            characters={characters}
+            activeCharId={activeCharId}
+            onSetActive={setActiveCharId}
+            onLogoutChar={handleLogoutChar}
+          />
         </div>
       </header>
 
@@ -171,7 +208,11 @@ export default function App() {
             ships={ships}
             fleets={fleets}
             activeFleetId={activeId}
-            esiSkills={esiSkills}
+            esiSkills={activeSkills}
+            characters={characters}
+            skillsMap={skillsMap}
+            activeCharId={activeCharId}
+            charAssignments={charAssignments}
             onSelectFleet={setActiveId}
             onAddShip={addShip}
             onEditShip={editShip}
@@ -179,16 +220,14 @@ export default function App() {
             onAddFleet={addFleet}
             onEditFleet={editFleet}
             onDeleteFleet={deleteFleet}
+            onSetActiveChar={setActiveCharId}
+            onLogoutChar={handleLogoutChar}
+            onAssignShip={handleAssignShip}
           />
           <ScanInput onParsed={setAsteroids} />
         </div>
-
         <div className="right-col">
-          <ResultsTable
-            asteroids={asteroids}
-            fleet={activeFleet}
-            shipProfiles={ships}
-          />
+          <ResultsTable asteroids={asteroids} fleet={activeFleet} shipProfiles={ships} />
         </div>
       </main>
     </div>
