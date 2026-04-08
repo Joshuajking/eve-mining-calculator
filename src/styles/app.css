@@ -896,6 +896,86 @@ input[type="checkbox"]:checked + .toggle-switch::after {
   padding: 3px 8px !important;
 }
 
+.char-import-fit-btn {
+  margin-top: 6px;
+  align-self: flex-start;
+  border-style: dashed;
+}
+
+.char-no-skills-hint {
+  font-size: 11px;
+  color: var(--text-dim);
+  font-style: italic;
+  margin-top: 4px;
+}
+
+/* ── Per-character fits list ─────────────────────────────────────────────── */
+.char-fits-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-top: 6px;
+  margin-bottom: 2px;
+}
+
+.char-fit-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 8px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: #0a0e14;
+  cursor: pointer;
+  transition: background 0.1s, border-color 0.1s;
+}
+.char-fit-row:hover { background: var(--bg-hover); border-color: var(--border-bright); }
+.char-fit-row.char-fit-selected {
+  border-color: var(--blue);
+  background: var(--bg-active);
+}
+
+.char-fit-radio {
+  accent-color: var(--blue);
+  flex-shrink: 0;
+  cursor: pointer;
+  width: 14px;
+  height: 14px;
+}
+
+.char-fit-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.char-fit-name {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.char-fit-stats {
+  font-size: 10px;
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+}
+
+.char-fit-missing { color: var(--red); font-style: italic; }
+
+.char-fit-del {
+  flex-shrink: 0;
+  padding: 2px 5px !important;
+  font-size: 10px !important;
+  opacity: 0.5;
+}
+.char-fit-row:hover .char-fit-del { opacity: 1; }
+
 .char-no-login {
   text-align: center;
   padding: 24px 16px;

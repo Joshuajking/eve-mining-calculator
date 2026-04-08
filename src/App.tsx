@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import type { ShipProfile, FleetProfile, AsteroidRow } from './types';
+import type { ShipProfile, FleetProfile, AsteroidRow, CharacterFit } from './types';
 import type { StoredAuth, StoredSkills } from './services/esi/types';
 import LeftPanel from './components/LeftPanel';
 import ScanInput from './components/ScanInput';
@@ -14,8 +14,10 @@ const KEY_FLEETS       = 'emc_fleet_profiles';
 const KEY_ACTIVE       = 'emc_active_fleet_id';
 const KEY_CHARACTERS   = 'emc_esi_characters';          // StoredAuth[]
 const KEY_SKILLS       = 'emc_esi_skills_map';          // Record<charId, StoredSkills>
-const KEY_ACTIVE_CHAR  = 'emc_esi_active_char_id';      // number (as string)
-const KEY_CHAR_ASSIGN  = 'emc_char_assignments';        // Record<charId, shipProfileId>
+const KEY_ACTIVE_CHAR   = 'emc_esi_active_char_id';      // number (as string)
+const KEY_CHAR_ASSIGN   = 'emc_char_assignments';        // Record<charId, shipProfileId>
+const KEY_CHAR_FITS     = 'emc_char_fits';               // Record<charId, CharacterFit[]>
+const KEY_CHAR_SEL_FIT  = 'emc_char_selected_fit';       // Record<charId, fitId>
 
 // ── Migration from v1 flat FleetProfile format ────────────────────────────────
 function migrateV1(): { ships: ShipProfile[]; fleets: FleetProfile[] } | null {
@@ -95,10 +97,12 @@ function initState() {
     localStorage.setItem(KEY_SKILLS, JSON.stringify(skillsMap));
   }
 
-  const activeCharId   = Number(localStorage.getItem(KEY_ACTIVE_CHAR)) || characters[0]?.characterId || null;
+  const activeCharId    = Number(localStorage.getItem(KEY_ACTIVE_CHAR)) || characters[0]?.characterId || null;
   const charAssignments = loadJSON<Record<number, string>>(KEY_CHAR_ASSIGN, {});
+  const charFits        = loadJSON<Record<number, CharacterFit[]>>(KEY_CHAR_FITS, {});
+  const charSelectedFit = loadJSON<Record<number, string>>(KEY_CHAR_SEL_FIT, {});
 
-  return { ships, fleets, activeId, characters, skillsMap, activeCharId, charAssignments };
+  return { ships, fleets, activeId, characters, skillsMap, activeCharId, charAssignments, charFits, charSelectedFit };
 }
 
 // ── App ───────────────────────────────────────────────────────────────────────
@@ -114,7 +118,9 @@ export default function App() {
   const [characters,    setCharacters]    = useState<StoredAuth[]>(init.characters);
   const [skillsMap,     setSkillsMap]     = useState<Record<number, StoredSkills>>(init.skillsMap);
   const [activeCharId,  setActiveCharId]  = useState<number | null>(init.activeCharId as number | null);
-  const [charAssignments, setCharAssignments] = useState<Record<number, string>>(init.charAssignments);
+  const [charAssignments,  setCharAssignments]  = useState<Record<number, string>>(init.charAssignments);
+  const [charFits,         setCharFits]         = useState<Record<number, CharacterFit[]>>(init.charFits);
+  const [charSelectedFit,  setCharSelectedFit]  = useState<Record<number, string>>(init.charSelectedFit);
 
   // Persist
   useEffect(() => { localStorage.setItem(KEY_SHIPS,  JSON.stringify(ships));  }, [ships]);
@@ -129,7 +135,9 @@ export default function App() {
     if (activeCharId) localStorage.setItem(KEY_ACTIVE_CHAR, String(activeCharId));
     else localStorage.removeItem(KEY_ACTIVE_CHAR);
   }, [activeCharId]);
-  useEffect(() => { localStorage.setItem(KEY_CHAR_ASSIGN, JSON.stringify(charAssignments)); }, [charAssignments]);
+  useEffect(() => { localStorage.setItem(KEY_CHAR_ASSIGN,  JSON.stringify(charAssignments));  }, [charAssignments]);
+  useEffect(() => { localStorage.setItem(KEY_CHAR_FITS,    JSON.stringify(charFits));         }, [charFits]);
+  useEffect(() => { localStorage.setItem(KEY_CHAR_SEL_FIT, JSON.stringify(charSelectedFit));  }, [charSelectedFit]);
 
   // Ship CRUD
   function addShip(s: ShipProfile)  { setShips((p) => [...p, s]); }
@@ -168,12 +176,43 @@ export default function App() {
       if (activeCharId === charId) setActiveCharId(remaining[0]?.characterId ?? null);
       return remaining;
     });
-    setSkillsMap((prev) => { const m = { ...prev }; delete m[charId]; return m; });
+    setSkillsMap((prev)       => { const m = { ...prev }; delete m[charId]; return m; });
     setCharAssignments((prev) => { const m = { ...prev }; delete m[charId]; return m; });
+    setCharFits((prev)        => { const m = { ...prev }; delete m[charId]; return m; });
+    setCharSelectedFit((prev) => { const m = { ...prev }; delete m[charId]; return m; });
   }
 
   function handleAssignShip(charId: number, shipProfileId: string) {
     setCharAssignments((prev) => ({ ...prev, [charId]: shipProfileId }));
+  }
+
+  // Character fit handlers
+  function handleAddCharFit(charId: number, fit: CharacterFit, shipProfile: ShipProfile) {
+    addShip(shipProfile);
+    setCharFits((prev) => ({
+      ...prev,
+      [charId]: [...(prev[charId] ?? []), fit],
+    }));
+    // auto-select the new fit
+    setCharSelectedFit((prev) => ({ ...prev, [charId]: fit.id }));
+  }
+
+  function handleRemoveCharFit(charId: number, fitId: string) {
+    setCharFits((prev) => {
+      const remaining = (prev[charId] ?? []).filter((f) => f.id !== fitId);
+      return { ...prev, [charId]: remaining };
+    });
+    setCharSelectedFit((prev) => {
+      if (prev[charId] !== fitId) return prev;
+      // deselect if the removed fit was selected
+      const remaining = (charFits[charId] ?? []).filter((f) => f.id !== fitId);
+      const next = remaining[0]?.id ?? '';
+      return { ...prev, [charId]: next };
+    });
+  }
+
+  function handleSelectCharFit(charId: number, fitId: string) {
+    setCharSelectedFit((prev) => ({ ...prev, [charId]: fitId }));
   }
 
   const activeFleet    = fleets.find((f) => f.id === activeId) ?? null;
@@ -223,6 +262,12 @@ export default function App() {
             onSetActiveChar={setActiveCharId}
             onLogoutChar={handleLogoutChar}
             onAssignShip={handleAssignShip}
+            charFits={charFits}
+            charSelectedFit={charSelectedFit}
+            onAddCharFit={handleAddCharFit}
+            onRemoveCharFit={handleRemoveCharFit}
+            onSelectCharFit={handleSelectCharFit}
+            onAddFleetFromChar={addFleet}
           />
           <ScanInput onParsed={setAsteroids} />
         </div>

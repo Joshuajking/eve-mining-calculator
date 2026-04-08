@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { ShipProfile, FleetProfile } from '../types';
+import type { ShipProfile, FleetProfile, CharacterFit } from '../types';
 import type { StoredAuth, StoredSkills } from '../services/esi/types';
 import ShipProfileManager from './ShipProfileManager';
 import FleetManager from './FleetManager';
@@ -24,6 +24,12 @@ interface Props {
   onSetActiveChar:    (id: number) => void;
   onLogoutChar:       (id: number) => void;
   onAssignShip:       (charId: number, shipId: string) => void;
+  charFits:           Record<number, CharacterFit[]>;
+  charSelectedFit:    Record<number, string>;
+  onAddCharFit:       (charId: number, fit: CharacterFit, ship: ShipProfile) => void;
+  onRemoveCharFit:    (charId: number, fitId: string) => void;
+  onSelectCharFit:    (charId: number, fitId: string) => void;
+  onAddFleetFromChar: (f: FleetProfile) => void;
 }
 
 type Tab = 'ships' | 'fleets' | 'characters';
@@ -87,9 +93,15 @@ export default function LeftPanel(props: Props) {
             activeCharId={props.activeCharId}
             ships={props.ships}
             assignments={props.charAssignments}
+            charFits={props.charFits}
+            charSelectedFit={props.charSelectedFit}
             onSetActive={props.onSetActiveChar}
             onLogout={props.onLogoutChar}
             onAssign={props.onAssignShip}
+            onAddCharFit={props.onAddCharFit}
+            onRemoveCharFit={props.onRemoveCharFit}
+            onSelectCharFit={props.onSelectCharFit}
+            onAddFleet={props.onAddFleetFromChar}
           />
         )}
       </div>

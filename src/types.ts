@@ -49,6 +49,20 @@ export interface FleetProfile {
   boost: FleetBoost;
 }
 
+// ── Character fits ────────────────────────────────────────────────────────────
+// A saved EFT fit imported for a specific character.
+// The ship profile is pre-calculated with that character's skills and stored
+// as a full ShipProfile; this record keeps the original EFT text for reference.
+
+export interface CharacterFit {
+  id: string;
+  name: string;          // e.g. "Aldric's Hulk"
+  shipType: string;      // ship hull name
+  eftText: string;       // original pasted EFT text
+  shipProfileId: string; // ID of the ShipProfile created from this fit
+  createdAt: number;     // ms timestamp
+}
+
 // ── Computed results ──────────────────────────────────────────────────────────
 
 export interface GroupStat {
