@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { ShipProfile, FleetProfile } from '../types';
+import type { StoredSkills } from '../services/esi/types';
 import ShipProfileManager from './ShipProfileManager';
 import FleetManager from './FleetManager';
 
@@ -7,6 +8,7 @@ interface Props {
   ships: ShipProfile[];
   fleets: FleetProfile[];
   activeFleetId: string | null;
+  esiSkills: StoredSkills | null;
   onSelectFleet: (id: string) => void;
   onAddShip: (s: ShipProfile) => void;
   onEditShip: (s: ShipProfile) => void;
@@ -44,6 +46,7 @@ export default function LeftPanel(props: Props) {
         {tab === 'ships' ? (
           <ShipProfileManager
             ships={props.ships}
+            esiSkills={props.esiSkills}
             onAdd={props.onAddShip}
             onEdit={props.onEditShip}
             onDelete={props.onDeleteShip}

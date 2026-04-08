@@ -1,10 +1,12 @@
 import { useState } from 'react';
 import type { ShipProfile } from '../types';
+import type { StoredSkills } from '../services/esi/types';
 import { formatVolume } from '../utils/calculations';
 import ShipProfileForm from './ShipProfileForm';
 
 interface Props {
   ships: ShipProfile[];
+  esiSkills: StoredSkills | null;
   onAdd: (s: ShipProfile) => void;
   onEdit: (s: ShipProfile) => void;
   onDelete: (id: string) => void;
@@ -12,7 +14,7 @@ interface Props {
 
 type Mode = 'list' | 'add' | 'edit';
 
-export default function ShipProfileManager({ ships, onAdd, onEdit, onDelete }: Props) {
+export default function ShipProfileManager({ ships, esiSkills, onAdd, onEdit, onDelete }: Props) {
   const [mode, setMode] = useState<Mode>('list');
   const [editTarget, setEditTarget] = useState<ShipProfile | null>(null);
 
@@ -29,7 +31,7 @@ export default function ShipProfileManager({ ships, onAdd, onEdit, onDelete }: P
         <div className="panel-header">
           <h3 className="sub-heading">New Ship Profile</h3>
         </div>
-        <ShipProfileForm onSave={handleSave} onCancel={() => setMode('list')} />
+        <ShipProfileForm esiSkills={esiSkills} onSave={handleSave} onCancel={() => setMode('list')} />
       </div>
     );
   }
@@ -40,7 +42,7 @@ export default function ShipProfileManager({ ships, onAdd, onEdit, onDelete }: P
         <div className="panel-header">
           <h3 className="sub-heading">Edit Ship Profile</h3>
         </div>
-        <ShipProfileForm initial={editTarget} onSave={handleSave} onCancel={() => setMode('list')} />
+        <ShipProfileForm esiSkills={esiSkills} initial={editTarget} onSave={handleSave} onCancel={() => setMode('list')} />
       </div>
     );
   }

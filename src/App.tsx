@@ -1,13 +1,19 @@
 import { useState, useEffect } from 'react';
 import type { ShipProfile, FleetProfile, AsteroidRow } from './types';
+import type { StoredAuth, StoredSkills } from './services/esi/types';
 import LeftPanel from './components/LeftPanel';
 import ScanInput from './components/ScanInput';
 import ResultsTable from './components/ResultsTable';
+import EsiLogin from './components/EsiLogin';
+import EsiCallback from './components/EsiCallback';
 import './styles/app.css';
 
-const KEY_SHIPS  = 'emc_ship_profiles';
-const KEY_FLEETS = 'emc_fleet_profiles';
-const KEY_ACTIVE = 'emc_active_fleet_id';
+// ── localStorage keys ─────────────────────────────────────────────────────────
+const KEY_SHIPS    = 'emc_ship_profiles';
+const KEY_FLEETS   = 'emc_fleet_profiles';
+const KEY_ACTIVE   = 'emc_active_fleet_id';
+const KEY_ESI_AUTH = 'emc_esi_auth';
+const KEY_ESI_SKILLS = 'emc_esi_skills';
 
 // ── Migration from v1 flat FleetProfile format ────────────────────────────────
 function migrateV1(): { ships: ShipProfile[]; fleets: FleetProfile[] } | null {
@@ -76,13 +82,20 @@ function initState(): { ships: ShipProfile[]; fleets: FleetProfile[]; activeId: 
   };
 }
 
+// ── App ───────────────────────────────────────────────────────────────────────
+
 export default function App() {
   const init = initState();
-  const [ships,    setShips]    = useState<ShipProfile[]>(init.ships);
-  const [fleets,   setFleets]   = useState<FleetProfile[]>(init.fleets);
-  const [activeId, setActiveId] = useState<string | null>(init.activeId);
+  const [ships,     setShips]     = useState<ShipProfile[]>(init.ships);
+  const [fleets,    setFleets]    = useState<FleetProfile[]>(init.fleets);
+  const [activeId,  setActiveId]  = useState<string | null>(init.activeId);
   const [asteroids, setAsteroids] = useState<AsteroidRow[]>([]);
 
+  // ESI auth state
+  const [esiAuth,   setEsiAuth]   = useState<StoredAuth   | null>(() => loadJSON(KEY_ESI_AUTH, null));
+  const [esiSkills, setEsiSkills] = useState<StoredSkills | null>(() => loadJSON(KEY_ESI_SKILLS, null));
+
+  // Persist fleets/ships
   useEffect(() => { localStorage.setItem(KEY_SHIPS,  JSON.stringify(ships));  }, [ships]);
   useEffect(() => { localStorage.setItem(KEY_FLEETS, JSON.stringify(fleets)); }, [fleets]);
   useEffect(() => {
@@ -90,16 +103,23 @@ export default function App() {
     else localStorage.removeItem(KEY_ACTIVE);
   }, [activeId]);
 
+  // Persist ESI auth
+  useEffect(() => {
+    if (esiAuth) localStorage.setItem(KEY_ESI_AUTH, JSON.stringify(esiAuth));
+    else localStorage.removeItem(KEY_ESI_AUTH);
+  }, [esiAuth]);
+
+  useEffect(() => {
+    if (esiSkills) localStorage.setItem(KEY_ESI_SKILLS, JSON.stringify(esiSkills));
+    else localStorage.removeItem(KEY_ESI_SKILLS);
+  }, [esiSkills]);
+
   // Ship CRUD
   function addShip(s: ShipProfile)  { setShips((p) => [...p, s]); }
   function editShip(s: ShipProfile) { setShips((p) => p.map((x) => (x.id === s.id ? s : x))); }
   function deleteShip(id: string) {
     setShips((p) => p.filter((x) => x.id !== id));
-    // Remove this ship from any fleet entries
-    setFleets((p) => p.map((f) => ({
-      ...f,
-      entries: f.entries.filter((e) => e.shipProfileId !== id),
-    })));
+    setFleets((p) => p.map((f) => ({ ...f, entries: f.entries.filter((e) => e.shipProfileId !== id) })));
   }
 
   // Fleet CRUD
@@ -113,7 +133,23 @@ export default function App() {
     });
   }
 
+  // ESI auth handlers
+  function handleEsiSuccess(auth: StoredAuth, skills: StoredSkills) {
+    setEsiAuth(auth);
+    setEsiSkills(skills);
+  }
+
+  function handleLogout() {
+    setEsiAuth(null);
+    setEsiSkills(null);
+  }
+
   const activeFleet = fleets.find((f) => f.id === activeId) ?? null;
+
+  // ── Handle /callback route ──────────────────────────────────────────────────
+  if (window.location.pathname === '/callback') {
+    return <EsiCallback onSuccess={handleEsiSuccess} />;
+  }
 
   return (
     <div className="app">
@@ -124,6 +160,9 @@ export default function App() {
           </h1>
           <span className="header-sub">Theory-craft mining fleets · Asteroid field completion times</span>
         </div>
+        <div className="header-right">
+          <EsiLogin auth={esiAuth} onLogout={handleLogout} />
+        </div>
       </header>
 
       <main className="app-main">
@@ -132,6 +171,7 @@ export default function App() {
             ships={ships}
             fleets={fleets}
             activeFleetId={activeId}
+            esiSkills={esiSkills}
             onSelectFleet={setActiveId}
             onAddShip={addShip}
             onEditShip={editShip}

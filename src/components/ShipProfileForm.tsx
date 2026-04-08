@@ -1,8 +1,11 @@
 import React, { useState } from 'react';
 import type { ShipProfile } from '../types';
+import type { StoredSkills } from '../services/esi/types';
+import FitImporter from './FitImporter';
 
 interface Props {
   initial?: ShipProfile;
+  esiSkills?: StoredSkills | null;
   onSave: (profile: ShipProfile) => void;
   onCancel: () => void;
 }
@@ -26,10 +29,11 @@ const DEFAULT: Omit<ShipProfile, 'id'> = {
   droneResidueVolumeMultiplier: 0,
 };
 
-export default function ShipProfileForm({ initial, onSave, onCancel }: Props) {
+export default function ShipProfileForm({ initial, esiSkills, onSave, onCancel }: Props) {
   const [form, setForm] = useState<Omit<ShipProfile, 'id'>>(
     initial ? { ...initial } : { ...DEFAULT }
   );
+  const [showImporter, setShowImporter] = useState(false);
 
   function set<K extends keyof typeof form>(key: K, value: typeof form[K]) {
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -63,7 +67,27 @@ export default function ShipProfileForm({ initial, onSave, onCancel }: Props) {
   }
 
   return (
+    <>
+    {showImporter && esiSkills && (
+      <FitImporter
+        skills={esiSkills}
+        currentForm={form}
+        onApply={(updated) => setForm(updated)}
+        onClose={() => setShowImporter(false)}
+      />
+    )}
     <form className="profile-form" onSubmit={handleSubmit}>
+
+      {/* ESI import button */}
+      {esiSkills && (
+        <button
+          type="button"
+          className="btn btn-eve btn-sm fit-import-btn"
+          onClick={() => setShowImporter(true)}
+        >
+          ⬇ Import from EFT Fit
+        </button>
+      )}
 
       {/* Identity */}
       <div className="form-field">
@@ -137,5 +161,6 @@ export default function ShipProfileForm({ initial, onSave, onCancel }: Props) {
         <button type="button" className="btn btn-secondary" onClick={onCancel}>Cancel</button>
       </div>
     </form>
+    </>
   );
 }
