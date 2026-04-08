@@ -576,7 +576,7 @@ input[type="checkbox"]:checked + .toggle-switch::after {
 }
 
 .entry-count {
-  width: 40px;
+  width: 32px;
   text-align: center;
   background: #0a0e14;
   border: 1px solid var(--border-bright);
@@ -592,11 +592,10 @@ input[type="checkbox"]:checked + .toggle-switch::after {
 .entry-count::-webkit-outer-spin-button,
 .entry-count::-webkit-inner-spin-button { -webkit-appearance: none; }
 
-.entry-ship-label {
-  font-size: 11px;
-  color: var(--text-secondary);
-  min-width: 40px;
-  flex-shrink: 0;
+/* Dim the − button when already at minimum count */
+.entry-count-row .step-btn:disabled {
+  opacity: 0.3;
+  cursor: default;
 }
 
 .entry-remove {

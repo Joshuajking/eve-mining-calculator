@@ -89,36 +89,43 @@ export default function FleetEditor({ initial, shipProfiles, onSave, onCancel }:
         <p className="empty-hint" style={{ marginBottom: 6 }}>Add at least one ship type.</p>
       )}
 
-      {entries.map((entry, i) => {
-        const ship = shipProfiles.find((s) => s.id === entry.shipProfileId);
-        return (
-          <div key={i} className="fleet-entry-row">
-            <select
-              className="entry-select"
-              value={entry.shipProfileId}
-              onChange={(e) => updateEntry(i, { shipProfileId: e.target.value })}
-            >
-              {shipProfiles.map((s) => (
-                <option key={s.id} value={s.id}>{s.name}{s.shipType ? ` (${s.shipType})` : ''}</option>
-              ))}
-            </select>
+      {entries.map((entry, i) => (
+        <div key={i} className="fleet-entry-row">
+          {/* Ship profile selector */}
+          <select
+            className="entry-select"
+            value={entry.shipProfileId}
+            onChange={(e) => updateEntry(i, { shipProfileId: e.target.value })}
+          >
+            {shipProfiles.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name}{s.shipType ? ` (${s.shipType})` : ''}
+              </option>
+            ))}
+          </select>
 
-            <div className="entry-count-row">
-              <button type="button" className="step-btn"
-                onClick={() => updateEntry(i, { count: Math.max(1, entry.count - 1) })}>−</button>
-              <input type="number" className="entry-count" value={entry.count} min={1} step={1}
-                onChange={(e) => updateEntry(i, { count: Math.max(1, parseInt(e.target.value) || 1) })} />
-              <button type="button" className="step-btn"
-                onClick={() => updateEntry(i, { count: entry.count + 1 })}>+</button>
-            </div>
-
-            <span className="entry-ship-label">{ship?.shipType || ''}</span>
-
-            <button type="button" className="btn btn-sm btn-danger entry-remove"
-              onClick={() => removeEntry(i)}>✕</button>
+          {/* Count — only show full +/− when count > 1, otherwise just a + to expand */}
+          <div className="entry-count-row">
+            <button type="button" className="step-btn"
+              onClick={() => updateEntry(i, { count: Math.max(1, entry.count - 1) })}
+              disabled={entry.count <= 1}>−</button>
+            <input
+              type="number"
+              className="entry-count"
+              value={entry.count}
+              min={1}
+              step={1}
+              onChange={(e) => updateEntry(i, { count: Math.max(1, parseInt(e.target.value) || 1) })}
+              title="Number of ships of this type in the fleet"
+            />
+            <button type="button" className="step-btn"
+              onClick={() => updateEntry(i, { count: entry.count + 1 })}>+</button>
           </div>
-        );
-      })}
+
+          <button type="button" className="btn btn-sm btn-danger entry-remove"
+            onClick={() => removeEntry(i)}>✕</button>
+        </div>
+      ))}
 
       <button type="button" className="btn btn-secondary btn-sm"
         onClick={addEntry} disabled={noShips}
