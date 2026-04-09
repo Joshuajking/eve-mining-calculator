@@ -835,7 +835,8 @@ input[type="checkbox"]:checked + .toggle-switch::after {
   color: var(--text-secondary);
 }
 
-.snap-time { color: var(--text-accent); font-family: var(--font-mono); }
+.snap-time   { color: var(--text-accent);     font-family: var(--font-mono); }
+.snap-volume { color: var(--text-secondary); font-family: var(--font-mono); }
 
 .snap-ore-name {
   color: var(--text-primary);
@@ -1731,6 +1732,26 @@ input[type="checkbox"]:checked + .toggle-switch::after {
   background: rgba(192, 64, 64, 0.15);
   border-color: var(--red);
   color: var(--red);
+}
+
+.btn-icon-refresh {
+  color: var(--text-secondary);
+  font-size: 15px;
+  line-height: 1;
+}
+.btn-icon-refresh:hover:not(:disabled) {
+  background: rgba(91, 159, 212, 0.15);
+  border-color: #5b9fd4;
+  color: #7fc4f5;
+}
+.btn-icon-refresh:disabled {
+  opacity: 0.5;
+  cursor: default;
+  animation: spin 1s linear infinite;
+}
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(360deg); }
 }
 
 /* Lightning bolt — active = glowing gold, inactive = faint imprint */

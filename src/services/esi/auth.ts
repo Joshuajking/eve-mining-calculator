@@ -113,3 +113,33 @@ export async function handleCallback(code: string, state: string): Promise<Store
 export function isTokenExpired(auth: StoredAuth): boolean {
   return Date.now() >= auth.expiresAt - 60_000; // 1 min buffer
 }
+
+/** Exchange a refresh token for a fresh access token. Returns updated auth fields. */
+export async function refreshAccessToken(
+  auth: StoredAuth
+): Promise<Pick<StoredAuth, 'accessToken' | 'expiresAt' | 'refreshToken'>> {
+  if (!auth.refreshToken) throw new Error('No refresh token stored for this character.');
+  if (!CLIENT_ID)          throw new Error('ESI client ID not configured.');
+
+  const res = await fetch(TOKEN_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      grant_type:    'refresh_token',
+      refresh_token: auth.refreshToken,
+      client_id:     CLIENT_ID,
+    }),
+  });
+
+  if (!res.ok) {
+    const err = await res.text();
+    throw new Error(`Token refresh failed: ${err}`);
+  }
+
+  const token: EsiToken = await res.json();
+  return {
+    accessToken:  token.access_token,
+    expiresAt:    Date.now() + token.expires_in * 1000,
+    refreshToken: token.refresh_token ?? auth.refreshToken,
+  };
+}

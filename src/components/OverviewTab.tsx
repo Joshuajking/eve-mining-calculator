@@ -13,9 +13,10 @@ interface Props {
   activeFleetId: string | null;
   onSelectFleet: (id: string) => void;
   // character mode
-  characters:      StoredAuth[];
-  charFits:        Record<number, CharacterFit[]>;
-  charSelectedFit: Record<number, string>;
+  characters:       StoredAuth[];
+  charFits:         Record<number, CharacterFit[]>;
+  charSelectedFit:  Record<number, string>;
+  charAssignments:  Record<number, string>;
   // session fleet (built from chars) — lifted to parent for ResultsTable
   onSetSessionFleet: (f: FleetProfile | null) => void;
   // scan
@@ -29,7 +30,14 @@ interface Props {
 }
 
 type Mode = 'fleet' | 'characters';
-type SnapCol = 'ore' | 'timeSeconds' | 'scanISK' | 'jitaISK' | 'compressedISK';
+type SnapCol = 'ore' | 'volumeM3' | 'timeSeconds' | 'scanISK' | 'jitaISK' | 'compressedISK';
+
+/** Compact volume: 1,234,567 → "1.235M m³",  45,000 → "45.0k m³" */
+function formatVolumeShort(m3: number): string {
+  if (m3 >= 1_000_000) return (m3 / 1_000_000).toFixed(3).replace(/\.?0+$/, '') + 'M m³';
+  if (m3 >= 1_000)     return (m3 / 1_000).toFixed(1) + 'k m³';
+  return m3.toFixed(0) + ' m³';
+}
 
 function yieldSummary(ships: ShipProfile[], shipProfileId: string): string {
   const p = ships.find((s) => s.id === shipProfileId);
@@ -44,7 +52,7 @@ function yieldSummary(ships: ShipProfile[], shipProfileId: string): string {
 
 export default function OverviewTab({
   fleets, ships, activeFleetId, onSelectFleet,
-  characters, charFits, charSelectedFit,
+  characters, charFits, charSelectedFit, charAssignments,
   onSetSessionFleet,
   onParsed,
   marketPrices, pricesLoading, skillsMap,
@@ -83,17 +91,24 @@ export default function OverviewTab({
     });
   }, [characters]);
 
+  // Returns the effective ShipProfile ID for a character:
+  // tries charFits (selected or first) then falls back to charAssignments
+  function resolveCharShip(charId: number): string | null {
+    const fits  = charFits[charId] ?? (charFits as any)[String(charId)] ?? [];
+    const selId = charSelectedFit[charId] ?? (charSelectedFit as any)[String(charId)];
+    const fit   = (selId ? fits.find((f: CharacterFit) => f.id === selId) : null) ?? fits[0] ?? null;
+    if (fit) return fit.shipProfileId;
+    return charAssignments[charId] ?? (charAssignments as any)[String(charId)] ?? null;
+  }
+
   function switchMode(m: Mode) {
     if (m === 'fleet') {
       setCheckedCharIds(new Set());
       onSetSessionFleet(null);
     } else {
-      // auto-check all chars that have a selected fit
+      // auto-check all chars that have a selected fit or ship assignment
       const ids = characters
-        .filter((c) => {
-          const fId = charSelectedFit[c.characterId];
-          return fId && (charFits[c.characterId] ?? []).some((f) => f.id === fId);
-        })
+        .filter((c) => !!resolveCharShip(c.characterId))
         .map((c) => c.characterId);
       setCheckedCharIds(new Set(ids));
     }
@@ -114,9 +129,12 @@ export default function OverviewTab({
     if (mode !== 'characters' || checkedCharIds.size === 0) return null;
     const entries = [...checkedCharIds]
       .map((charId) => {
-        const selFitId = charSelectedFit[charId];
-        const fit      = (charFits[charId] ?? []).find((f) => f.id === selFitId);
-        return fit ? { shipProfileId: fit.shipProfileId, count: 1, charId } : null;
+        const fits     = charFits[charId] ?? (charFits as any)[String(charId)] ?? [];
+        const selFitId = charSelectedFit[charId] ?? (charSelectedFit as any)[String(charId)];
+        const fit      = (selFitId ? fits.find((f: CharacterFit) => f.id === selFitId) : null) ?? fits[0] ?? null;
+        if (fit) return { shipProfileId: fit.shipProfileId, count: 1, charId };
+        const assigned = charAssignments[charId] ?? (charAssignments as any)[String(charId)];
+        return assigned ? { shipProfileId: assigned, count: 1, charId } : null;
       })
       .filter((e): e is NonNullable<typeof e> => e !== null);
 
@@ -271,24 +289,24 @@ export default function OverviewTab({
           ) : (
             <div className="overview-char-list">
               {characters.map((c) => {
-                const selFitId = charSelectedFit[c.characterId];
-                const fit      = selFitId
-                  ? (charFits[c.characterId] ?? []).find((f) => f.id === selFitId)
-                  : null;
-                const hasFit   = !!fit;
-                const checked  = checkedCharIds.has(c.characterId);
-                const summary  = fit ? yieldSummary(ships, fit.shipProfileId) : '';
+                const cid         = c.characterId;
+                const shipId      = resolveCharShip(cid);
+                const hasFit      = !!shipId;
+                const checked     = checkedCharIds.has(cid);
+                const summary     = shipId ? yieldSummary(ships, shipId) : '';
+                const shipProfile = shipId ? ships.find(s => s.id === shipId) : null;
+                const displayName = shipProfile?.name ?? '';
 
                 return (
                   <label
-                    key={c.characterId}
+                    key={cid}
                     className={`overview-char-row ${!hasFit ? 'overview-char-nofit' : ''} ${checked ? 'overview-char-checked' : ''}`}
                   >
                     <input
                       type="checkbox"
                       checked={checked}
                       disabled={!hasFit}
-                      onChange={() => toggleChar(c.characterId)}
+                      onChange={() => toggleChar(cid)}
                       className="overview-char-check"
                     />
                     <img
@@ -299,9 +317,9 @@ export default function OverviewTab({
                     />
                     <span className="overview-char-info">
                       <span className="overview-char-name">{c.characterName}</span>
-                      {fit ? (
+                      {hasFit ? (
                         <span className="overview-char-fit">
-                          {ships.find(s => s.id === fit.shipProfileId)?.name ?? fit.name}
+                          {displayName}
                           {summary && <span className="overview-char-yield"> · {summary}</span>}
                         </span>
                       ) : (
@@ -408,6 +426,7 @@ export default function OverviewTab({
                 <SnapTh col="scanISK"       active={snapSort} dir={snapDir} onSort={handleSnapSort} className="snap-col-isk">Scan ISK</SnapTh>
                 <SnapTh col="jitaISK"       active={snapSort} dir={snapDir} onSort={handleSnapSort} className="snap-col-isk">Jita ISK</SnapTh>
                 <SnapTh col="compressedISK" active={snapSort} dir={snapDir} onSort={handleSnapSort} className="snap-col-isk">Compressed</SnapTh>
+                <SnapTh col="volumeM3"      active={snapSort} dir={snapDir} onSort={handleSnapSort} className="snap-col-isk">Volume</SnapTh>
               </tr>
             </thead>
             <tbody>
@@ -437,6 +456,14 @@ export default function OverviewTab({
                       : row.compressedISK > 0
                         ? <span className="price-jita">{formatISK(row.compressedISK)}</span>
                         : <span className="price-unknown">?</span>}
+                  </td>
+                  <td className="snap-col-isk">
+                    <span
+                      className="snap-volume"
+                      title={formatVolume(row.volumeM3)}
+                    >
+                      {formatVolumeShort(row.volumeM3)}
+                    </span>
                   </td>
                 </tr>
               ))}

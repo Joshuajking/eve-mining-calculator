@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useCallback } from 'react';
 import type { StoredAuth, StoredSkills } from '../services/esi/types';
 import type { ShipProfile, FleetProfile, CharacterFit } from '../types';
 import { SKILL_IDS } from '../data/skillIds';
@@ -37,6 +37,7 @@ interface Props {
   onAddFleet:        (f: FleetProfile) => void;
   onSetCharImplants: (charId: number, implants: number[]) => void;
   onSetBooster:      (charId: number, pct: number) => void;
+  onRefreshSkills:   (char: StoredAuth) => Promise<void>;
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -71,10 +72,24 @@ export default function CharacterManager({
   charFits, charSelectedFit,
   onSetActive, onLogout, onAssign,
   onAddCharFit, onRemoveCharFit, onSelectCharFit, onAddFleet,
-  onSetCharImplants, onSetBooster,
+  onSetCharImplants, onSetBooster, onRefreshSkills,
 }: Props) {
-  const [importingCharId, setImportingCharId] = useState<number | null>(null);
-  const [configCharId,    setConfigCharId]    = useState<number | null>(null);
+  const [importingCharId,  setImportingCharId]  = useState<number | null>(null);
+  const [configCharId,     setConfigCharId]     = useState<number | null>(null);
+  const [refreshingIds,    setRefreshingIds]     = useState<Set<number>>(new Set());
+
+  const handleRefresh = useCallback(async (char: StoredAuth) => {
+    setRefreshingIds((prev) => new Set([...prev, char.characterId]));
+    try {
+      await onRefreshSkills(char);
+    } finally {
+      setRefreshingIds((prev) => {
+        const next = new Set(prev);
+        next.delete(char.characterId);
+        return next;
+      });
+    }
+  }, [onRefreshSkills]);
 
   const importingChar   = importingCharId !== null
     ? characters.find(c => c.characterId === importingCharId) ?? null
@@ -244,6 +259,14 @@ export default function CharacterManager({
               </div>
 
               <div className="char-card-actions">
+                <button
+                  className="btn-icon btn-icon-refresh"
+                  onClick={(e) => { e.stopPropagation(); handleRefresh(c); }}
+                  disabled={refreshingIds.has(c.characterId)}
+                  title={refreshingIds.has(c.characterId) ? 'Refreshing skills…' : 'Refresh skills from ESI'}
+                >
+                  {refreshingIds.has(c.characterId) ? '⟳' : '↻'}
+                </button>
                 <button
                   className={`btn-icon btn-icon-bolt ${isActive ? 'btn-icon-bolt-active' : 'btn-icon-bolt-inactive'}`}
                   onClick={(e) => { e.stopPropagation(); if (!isActive) onSetActive(c.characterId); }}

@@ -9,7 +9,7 @@ import { getOreTypeId } from './data/oreTypeIds';
 import { getCompressedTypeId } from './data/compressedOreIds';
 import { fetchJitaPrices } from './services/esi/market';
 import { fetchSkills, areSkillsStale } from './services/esi/api';
-import { isTokenExpired } from './services/esi/auth';
+import { isTokenExpired, refreshAccessToken } from './services/esi/auth';
 import { parseScan } from './utils/parseScan';
 import './styles/app.css';
 
@@ -111,6 +111,15 @@ function initState() {
   const charImplants = loadJSON<Record<number, number[]>>(KEY_CHAR_IMPLANTS, {});
   const charBoosters = loadJSON<Record<number, number>>(KEY_CHAR_BOOSTERS, {});
 
+  // Reconcile: if a character has fits but charSelectedFit is missing or
+  // points to a deleted fit, auto-select the first fit so Overview works.
+  for (const [key, fits] of Object.entries(charFits)) {
+    if (!Array.isArray(fits) || fits.length === 0) continue;
+    const selId = (charSelectedFit as Record<string, string>)[key];
+    const valid = selId && fits.some((f) => f.id === selId);
+    if (!valid) (charSelectedFit as Record<string, string>)[key] = fits[0].id;
+  }
+
   return { ships, fleets, activeId, characters, skillsMap, activeCharId, charAssignments, charFits, charSelectedFit, charImplants, charBoosters };
 }
 
@@ -179,19 +188,52 @@ export default function App() {
       .finally(() => setPricesLoading(false));
   }, [asteroids]);
 
-  // Background skill refresh every hour (refresh if >6h stale)
+  // ── Shared helper: refresh token if expired, then fetch skills ───────────────
+  async function refreshAndFetchSkills(char: StoredAuth): Promise<void> {
+    let auth = char;
+
+    // If the token is expired, try to refresh it first
+    if (isTokenExpired(auth)) {
+      if (!auth.refreshToken) return; // can't refresh without refresh token
+      try {
+        const fresh = await refreshAccessToken(auth);
+        auth = { ...auth, ...fresh };
+        // Persist the updated token
+        setCharacters((prev) =>
+          prev.map((c) => (c.characterId === auth.characterId ? auth : c))
+        );
+      } catch (err) {
+        console.warn(`Token refresh failed for ${char.characterName}:`, err);
+        return;
+      }
+    }
+
+    try {
+      const skills = await fetchSkills(auth.characterId, auth.accessToken);
+      setSkillsMap((prev) => ({ ...prev, [auth.characterId]: skills }));
+    } catch (err) {
+      console.warn(`Skill fetch failed for ${char.characterName}:`, err);
+    }
+  }
+
+  // On mount: immediately re-fetch skills for all characters so data is fresh
+  useEffect(() => {
+    for (const char of characters) {
+      refreshAndFetchSkills(char);
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Background skill refresh every 30 minutes (also handles token refresh)
   useEffect(() => {
     const interval = setInterval(() => {
       for (const char of characters) {
-        if (isTokenExpired(char)) continue;
         const skills = skillsMap[char.characterId];
         if (!skills || areSkillsStale(skills)) {
-          fetchSkills(char.characterId, char.accessToken)
-            .then((s) => setSkillsMap((prev) => ({ ...prev, [char.characterId]: s })))
-            .catch(() => {});
+          refreshAndFetchSkills(char);
         }
       }
-    }, 60 * 60 * 1000); // check every hour
+    }, 30 * 60 * 1000); // check every 30 min
     return () => clearInterval(interval);
   }, [characters, skillsMap]);
 
@@ -262,14 +304,18 @@ export default function App() {
   }
 
   function handleRemoveCharFit(charId: number, fitId: string) {
-    setCharFits((prev) => {
-      const remaining = (prev[charId] ?? []).filter((f) => f.id !== fitId);
-      return { ...prev, [charId]: remaining };
-    });
+    // Compute remaining fits first so both setters agree on the new list
+    const remaining = (charFits[charId] ?? []).filter((f) => f.id !== fitId);
+    setCharFits((prev) => ({ ...prev, [charId]: remaining }));
     setCharSelectedFit((prev) => {
-      if (prev[charId] !== fitId) return prev;
-      // deselect if the removed fit was selected
-      const remaining = (charFits[charId] ?? []).filter((f) => f.id !== fitId);
+      // If a different fit was selected, keep it (but verify it still exists)
+      const currentSel = prev[charId];
+      if (currentSel && currentSel !== fitId) {
+        return remaining.some((f) => f.id === currentSel)
+          ? prev
+          : { ...prev, [charId]: remaining[0]?.id ?? '' };
+      }
+      // The removed fit was selected — pick the next one
       const next = remaining[0]?.id ?? '';
       return { ...prev, [charId]: next };
     });
@@ -341,6 +387,7 @@ export default function App() {
             pricesLoading={pricesLoading}
             onSetCharImplants={handleSetCharImplants}
             onSetBooster={handleSetBooster}
+            onRefreshSkills={refreshAndFetchSkills}
           />
         </div>
         <div className="right-col">

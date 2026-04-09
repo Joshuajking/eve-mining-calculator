@@ -39,6 +39,7 @@ interface Props {
   onAddFleetFromChar:  (f: FleetProfile) => void;
   onSetCharImplants:   (charId: number, implants: number[]) => void;
   onSetBooster:        (charId: number, pct: number) => void;
+  onRefreshSkills:     (char: import('../services/esi/types').StoredAuth) => Promise<void>;
   // session fleet (built from character selections in Overview)
   onSetSessionFleet:  (f: FleetProfile | null) => void;
   // scan (passed to Overview tab)
@@ -93,6 +94,7 @@ export default function LeftPanel(props: Props) {
             characters={props.characters}
             charFits={props.charFits}
             charSelectedFit={props.charSelectedFit}
+            charAssignments={props.charAssignments}
             onSetSessionFleet={props.onSetSessionFleet}
             onParsed={props.onParsed}
             marketPrices={props.marketPrices}
@@ -149,6 +151,7 @@ export default function LeftPanel(props: Props) {
             onAddFleet={props.onAddFleetFromChar}
             onSetCharImplants={props.onSetCharImplants}
             onSetBooster={props.onSetBooster}
+            onRefreshSkills={props.onRefreshSkills}
           />
         )}
       </div>
