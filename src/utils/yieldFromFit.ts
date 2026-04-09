@@ -4,21 +4,25 @@ import { SKILL_IDS } from '../data/skillIds';
 
 export interface FitYieldPreview {
   // Calculated field values (ready to spread into ShipProfile form)
-  shipType:       string;
-  turretsEnabled: boolean;
-  turretsPerShip: number;
-  yieldPerTurret: number;
-  turretCycle:    number;
-  dronesEnabled:  boolean;
-  droneCount:     number;
-  yieldPerDrone:  number;
-  droneCycle:     number;
+  shipType:          string;
+  turretsEnabled:    boolean;
+  turretsPerShip:    number;
+  yieldPerTurret:    number;   // skill-adjusted (or base if no skills)
+  baseTurretYield:   number;   // raw module yield before skills
+  turretCycle:       number;
+  turretModuleName?: string;   // e.g. "Modulated Strip Miner II"
+  dronesEnabled:     boolean;
+  droneCount:        number;
+  yieldPerDrone:     number;   // skill-adjusted (or base if no skills)
+  baseDroneYield:    number;   // raw drone yield before skills
+  droneCycle:        number;
+  droneModuleName?:  string;   // e.g. "Augmented Mining Drone"
 
   // For display in the preview modal
-  turretSkillMult: number;  // e.g. 1.5625
-  droneSkillMult:  number;
-  miningLevel:     number;
-  astroLevel:      number;
+  turretSkillMult:  number;  // e.g. 1.5625
+  droneSkillMult:   number;
+  miningLevel:      number;
+  astroLevel:       number;
   droneInterfLevel: number;
   droneMiningLevel: number;
 }
@@ -61,15 +65,19 @@ export function yieldFromFit(
   const yieldPerDrone = Math.round(baseYieldD * droneSkillMult * 100) / 100;
 
   return {
-    shipType:       fit.shipType,
+    shipType:          fit.shipType,
     turretsEnabled,
     turretsPerShip,
     yieldPerTurret,
+    baseTurretYield:   baseYieldT,
     turretCycle,
+    turretModuleName:  primaryTurret?.name,
     dronesEnabled,
     droneCount,
     yieldPerDrone,
+    baseDroneYield:    baseYieldD,
     droneCycle,
+    droneModuleName:   primaryDrone?.name,
     turretSkillMult,
     droneSkillMult,
     miningLevel,
@@ -86,14 +94,18 @@ export function applyFitToProfile(
 ): Omit<ShipProfile, 'id'> {
   return {
     ...existing,
-    shipType:       preview.shipType || existing.shipType,
-    turretsEnabled: preview.turretsEnabled,
-    turretsPerShip: preview.turretsPerShip,
-    yieldPerTurret: preview.yieldPerTurret,
-    turretCycle:    preview.turretCycle,
-    dronesEnabled:  preview.dronesEnabled,
-    droneCount:     preview.droneCount,
-    yieldPerDrone:  preview.yieldPerDrone,
-    droneCycle:     preview.droneCycle,
+    shipType:          preview.shipType || existing.shipType,
+    turretsEnabled:    preview.turretsEnabled,
+    turretsPerShip:    preview.turretsPerShip,
+    yieldPerTurret:    preview.yieldPerTurret,
+    baseTurretYield:   preview.baseTurretYield,
+    turretCycle:       preview.turretCycle,
+    turretModuleName:  preview.turretModuleName,
+    dronesEnabled:     preview.dronesEnabled,
+    droneCount:        preview.droneCount,
+    yieldPerDrone:     preview.yieldPerDrone,
+    baseDroneYield:    preview.baseDroneYield,
+    droneCycle:        preview.droneCycle,
+    droneModuleName:   preview.droneModuleName,
   };
 }

@@ -1,4 +1,6 @@
 import type { ShipProfile, FleetProfile, FleetStats, FleetBoost, GroupStat, MiningResult, AsteroidRow } from '../types';
+import type { StoredSkills } from '../services/esi/types';
+import { SKILL_IDS } from '../data/skillIds';
 
 // ── Per-ship yield & depletion ────────────────────────────────────────────────
 //
@@ -20,7 +22,20 @@ interface ShipRates {
   depletionPerSec: number; // how fast the asteroid shrinks
 }
 
-function shipRates(ship: ShipProfile, boost: FleetBoost): ShipRates {
+interface SkillMults {
+  turret: number; // e.g. 1.5625 for Mining V + Astrogeology V
+  drone:  number;
+}
+
+function skillMultsFromSkills(skills: Record<number, number>): SkillMults {
+  const s = (id: number) => skills[id] ?? 0;
+  return {
+    turret: (1 + s(SKILL_IDS.Mining) * 0.05) * (1 + s(SKILL_IDS.Astrogeology) * 0.05),
+    drone:  (1 + s(SKILL_IDS.DroneInterfacing) * 0.10) * (1 + s(SKILL_IDS.MiningDroneOperation) * 0.05),
+  };
+}
+
+function shipRates(ship: ShipProfile, boost: FleetBoost, skillMults?: SkillMults): ShipRates {
   const critFrac    = ship.critChance / 100;
   const critBonus   = ship.critBonusYield / 100;
   const critMult    = 1 + critFrac * critBonus;
@@ -40,8 +55,13 @@ function shipRates(ship: ShipProfile, boost: FleetBoost): ShipRates {
       ? ship.residueChance * (1 - boost.residueReduction / 100)
       : ship.residueChance;
 
+    // If base yield is stored and character skills provided, recalculate from base
+    const effectiveTurretYield = (skillMults && ship.baseTurretYield != null)
+      ? ship.baseTurretYield * skillMults.turret
+      : ship.yieldPerTurret;
+
     // Turret model: residue reduces effective yield (simplified flat reduction)
-    const avgRaw       = ship.yieldPerTurret * yieldMult * critMult;
+    const avgRaw       = effectiveTurretYield * yieldMult * critMult;
     const netPerTurret = avgRaw * (1 - effectiveResidue / 100);
     const tYield       = (netPerTurret * effectiveTurrets) / effectiveCycle;
 
@@ -54,8 +74,13 @@ function shipRates(ship: ShipProfile, boost: FleetBoost): ShipRates {
     const effectiveDrones = ship.droneCount + (boostActive ? boost.extraTurrets : 0);
     const effectiveCycle  = ship.droneCycle * (boostActive ? (1 - boost.cycleTimeReduction / 100) : 1);
 
+    // If base yield is stored and character skills provided, recalculate from base
+    const effectiveDroneYield = (skillMults && ship.baseDroneYield != null)
+      ? ship.baseDroneYield * skillMults.drone
+      : ship.yieldPerDrone;
+
     // Drones: you always get full yield; residue destroys EXTRA volume from asteroid
-    const rawPerDrone   = ship.yieldPerDrone * yieldMult * critMult;
+    const rawPerDrone   = effectiveDroneYield * yieldMult * critMult;
     const droneYield    = (rawPerDrone * effectiveDrones) / effectiveCycle;
 
     // Extra asteroid depletion from drone residue
@@ -73,7 +98,8 @@ function shipRates(ship: ShipProfile, boost: FleetBoost): ShipRates {
 
 export function computeFleetStats(
   fleet: FleetProfile,
-  shipProfiles: ShipProfile[]
+  shipProfiles: ShipProfile[],
+  skillsMap?: Record<number, StoredSkills>
 ): FleetStats {
   const profileMap = new Map(shipProfiles.map((s) => [s.id, s]));
   const boost = fleet.boost;
@@ -87,7 +113,12 @@ export function computeFleetStats(
     const ship = profileMap.get(entry.shipProfileId);
     if (!ship || entry.count <= 0) continue;
 
-    const rates = shipRates(ship, boost);
+    // Apply character skills if this entry is linked to a character
+    const charSkills = (entry.charId && skillsMap?.[entry.charId])
+      ? skillMultsFromSkills(skillsMap[entry.charId].skills)
+      : undefined;
+
+    const rates = shipRates(ship, boost, charSkills);
     const groupYield     = rates.yieldPerSec * entry.count;
     const groupDepletion = rates.depletionPerSec * entry.count;
     const cargoFull      = rates.yieldPerSec > 0 ? ship.cargoSize / rates.yieldPerSec : Infinity;
@@ -122,9 +153,10 @@ export function computeFleetStats(
 export function computeMiningResults(
   asteroids: AsteroidRow[],
   fleet: FleetProfile,
-  shipProfiles: ShipProfile[]
+  shipProfiles: ShipProfile[],
+  skillsMap?: Record<number, StoredSkills>
 ): MiningResult[] {
-  const stats = computeFleetStats(fleet, shipProfiles);
+  const stats = computeFleetStats(fleet, shipProfiles, skillsMap);
   const totalVolume = asteroids.reduce((s, a) => s + a.volumeM3, 0);
   const rate = stats.fleetDepletionPerSec;
 

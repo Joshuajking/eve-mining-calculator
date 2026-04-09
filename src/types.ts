@@ -14,14 +14,18 @@ export interface ShipProfile {
   // Turrets / strip miners
   turretsEnabled: boolean;
   turretsPerShip: number;
-  yieldPerTurret: number; // m³ per turret per cycle
-  turretCycle: number;    // seconds
+  yieldPerTurret: number;      // m³ per turret per cycle (may include skill bonuses)
+  baseTurretYield?: number;    // raw module yield before skills — if set, skills are applied at calc time
+  turretCycle: number;         // seconds
+  turretModuleName?: string;   // e.g. "Modulated Strip Miner II"
 
   // Mining drones (per-ship toggle)
   dronesEnabled: boolean;
   droneCount: number;
-  yieldPerDrone: number;              // m³ per drone per cycle
+  yieldPerDrone: number;              // m³ per drone per cycle (may include skill bonuses)
+  baseDroneYield?: number;            // raw drone yield before skills — if set, skills applied at calc time
   droneCycle: number;                 // seconds (typically 60s)
+  droneModuleName?: string;           // e.g. "Augmented Mining Drone"
   droneResidueChance: number;         // % probability residue occurs per cycle (0–100)
   droneResidueVolumeMultiplier: number; // extra ore destroyed from asteroid when residue fires
                                        // e.g. 0.15 = 15% of drone yield is also destroyed
@@ -32,6 +36,7 @@ export interface ShipProfile {
 export interface FleetEntry {
   shipProfileId: string;
   count: number;
+  charId?: number;   // optional: links this entry to a specific character pilot
 }
 
 export interface FleetBoost {

@@ -3,6 +3,8 @@ import type { FleetProfile, ShipProfile, AsteroidRow, CharacterFit } from '../ty
 import type { StoredAuth } from '../services/esi/types';
 import { computeFleetStats, formatVolume, formatTime, formatISK } from '../utils/calculations';
 import { parseScan } from '../utils/parseScan';
+import { getOreTypeId } from '../data/oreTypeIds';
+import { getCompressedTypeId, COMPRESSION_RATIO } from '../data/compressedOreIds';
 
 interface Props {
   // fleet mode
@@ -18,6 +20,9 @@ interface Props {
   onSetSessionFleet: (f: FleetProfile | null) => void;
   // scan
   onParsed: (rows: AsteroidRow[]) => void;
+  // market prices for ore snapshot
+  marketPrices:  Record<number, number>;
+  pricesLoading: boolean;
 }
 
 type Mode = 'fleet' | 'characters';
@@ -38,6 +43,7 @@ export default function OverviewTab({
   characters, charFits, charSelectedFit,
   onSetSessionFleet,
   onParsed,
+  marketPrices, pricesLoading,
 }: Props) {
   const [mode, setMode] = useState<Mode>('fleet');
 
@@ -163,6 +169,31 @@ export default function OverviewTab({
   const totalVol      = parsed?.reduce((s, r) => s + r.volumeM3,  0) ?? 0;
   // Total ISK from the EVE scanner's own price column (in-game estimated value)
   const totalScanISK  = parsed?.reduce((s, r) => s + r.priceISK, 0) ?? 0;
+
+  // ── Ore snapshot: group by type, sum ISK columns, sort by profitability ──────
+  const oreSnapshot = useMemo(() => {
+    if (!parsed || parsed.length === 0) return [];
+    const map = new Map<string, { scanISK: number; jitaISK: number; compressedISK: number }>();
+    for (const a of parsed) {
+      const existing = map.get(a.oreName) ?? { scanISK: 0, jitaISK: 0, compressedISK: 0 };
+      const jitaId   = getOreTypeId(a.oreName);
+      const jitaUnit = jitaId ? (marketPrices[jitaId] ?? 0) : 0;
+      const cId      = getCompressedTypeId(a.oreName);
+      const cPrice   = cId ? (marketPrices[cId] ?? 0) : 0;
+      map.set(a.oreName, {
+        scanISK:       existing.scanISK + a.priceISK,
+        jitaISK:       existing.jitaISK + jitaUnit * a.quantity,
+        compressedISK: existing.compressedISK + Math.floor(a.quantity / COMPRESSION_RATIO) * cPrice,
+      });
+    }
+    return [...map.entries()]
+      .map(([name, vals]) => ({ name, ...vals }))
+      .sort((a, b) => {
+        const aVal = a.jitaISK || a.scanISK;
+        const bVal = b.jitaISK || b.scanISK;
+        return bVal - aVal;
+      });
+  }, [parsed, marketPrices]);
 
   // ── Render ─────────────────────────────────────────────────────────────────
   return (
@@ -342,6 +373,49 @@ export default function OverviewTab({
           >Clear</button>
         </div>
       </div>
+
+      {/* ── Ore value snapshot ──────────────────────────────────────────── */}
+      {oreSnapshot.length > 0 && (
+        <div className="overview-section ore-snapshot">
+          <div className="overview-section-label">Ore Value Snapshot</div>
+          <table className="ore-snapshot-table">
+            <thead>
+              <tr>
+                <th>Ore</th>
+                <th className="snap-col-isk">Scan ISK</th>
+                <th className="snap-col-isk">Jita ISK</th>
+                <th className="snap-col-isk">Compressed</th>
+              </tr>
+            </thead>
+            <tbody>
+              {oreSnapshot.map((row) => (
+                <tr key={row.name}>
+                  <td className="snap-ore-name">{row.name}</td>
+                  <td className="snap-col-isk">
+                    {row.scanISK > 0
+                      ? <span className="price-scan">{formatISK(row.scanISK)}</span>
+                      : <span className="price-unknown">—</span>}
+                  </td>
+                  <td className="snap-col-isk">
+                    {pricesLoading
+                      ? <span className="price-loading-cell">…</span>
+                      : row.jitaISK > 0
+                        ? <span className="price-jita">{formatISK(row.jitaISK)}</span>
+                        : <span className="price-unknown">—</span>}
+                  </td>
+                  <td className="snap-col-isk">
+                    {pricesLoading
+                      ? <span className="price-loading-cell">…</span>
+                      : row.compressedISK > 0
+                        ? <span className="price-jita">{formatISK(row.compressedISK)}</span>
+                        : <span className="price-unknown">?</span>}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </div>
   );
 }

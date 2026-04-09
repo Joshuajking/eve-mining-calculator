@@ -68,7 +68,7 @@ export default function ShipProfileForm({ initial, esiSkills, onSave, onCancel }
 
   return (
     <>
-    {showImporter && esiSkills && (
+    {showImporter && (
       <FitImporter
         skills={esiSkills}
         currentForm={form}
@@ -78,16 +78,14 @@ export default function ShipProfileForm({ initial, esiSkills, onSave, onCancel }
     )}
     <form className="profile-form" onSubmit={handleSubmit}>
 
-      {/* ESI import button */}
-      {esiSkills && (
-        <button
-          type="button"
-          className="btn btn-eve btn-sm fit-import-btn"
-          onClick={() => setShowImporter(true)}
-        >
-          ⬇ Import from EFT Fit
-        </button>
-      )}
+      {/* EFT import button — always available */}
+      <button
+        type="button"
+        className="btn btn-eve btn-sm fit-import-btn"
+        onClick={() => setShowImporter(true)}
+      >
+        ⬇ Import from EFT Fit
+      </button>
 
       {/* Identity */}
       <div className="form-field">
@@ -120,6 +118,9 @@ export default function ShipProfileForm({ initial, esiSkills, onSave, onCancel }
       </div>
       {form.turretsEnabled && (
         <div className="form-subsection">
+          {form.turretModuleName && (
+            <p className="module-name-label">Module: <strong>{form.turretModuleName}</strong></p>
+          )}
           <div className="form-row">
             {numField('Turrets', 'turretsPerShip')}
             {numField('Yield / turret', 'yieldPerTurret', 'm³')}
@@ -138,6 +139,9 @@ export default function ShipProfileForm({ initial, esiSkills, onSave, onCancel }
       </div>
       {form.dronesEnabled && (
         <div className="form-subsection">
+          {form.droneModuleName && (
+            <p className="module-name-label">Module: <strong>{form.droneModuleName}</strong></p>
+          )}
           <div className="form-row">
             {numField('Drone count', 'droneCount')}
             {numField('Yield / drone', 'yieldPerDrone', 'm³')}

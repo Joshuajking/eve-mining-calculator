@@ -7,7 +7,7 @@ import type { FitYieldPreview } from '../utils/yieldFromFit';
 import type { ParsedFit } from '../utils/fitParser';
 
 interface Props {
-  skills: StoredSkills;
+  skills?: StoredSkills | null;
   currentForm: Omit<ShipProfile, 'id'>;
   onApply: (updated: Omit<ShipProfile, 'id'>) => void;
   onClose: () => void;
@@ -27,7 +27,7 @@ export default function FitImporter({ skills, currentForm, onApply, onClose }: P
       setError('No recognized mining modules found. Check that your fit includes mining lasers, strip miners, or mining drones.');
       return;
     }
-    const prev = yieldFromFit(fit, skills.skills);
+    const prev = yieldFromFit(fit, skills?.skills ?? {});
     setParsed(fit);
     setPreview(prev);
     setError('');
@@ -77,24 +77,29 @@ export default function FitImporter({ skills, currentForm, onApply, onClose }: P
               </div>
 
               {/* Skill bonuses */}
-              <div className="fit-skills">
-                <div className="fit-skill-group">
-                  <span className="fit-skill-label">Turret skills</span>
-                  <span className="fit-skill-value">
-                    Mining {preview.miningLevel} · Astrogeology {preview.astroLevel}
-                    &nbsp;→ <strong>{pct(preview.turretSkillMult)}</strong>
-                  </span>
-                </div>
-                {preview.dronesEnabled && (
-                  <div className="fit-skill-group">
-                    <span className="fit-skill-label">Drone skills</span>
-                    <span className="fit-skill-value">
-                      Drone Interfacing {preview.droneInterfLevel} · Mining Drone Op {preview.droneMiningLevel}
-                      &nbsp;→ <strong>{pct(preview.droneSkillMult)}</strong>
-                    </span>
+              {!skills
+                ? <p className="modal-hint" style={{ marginBottom: 8 }}>No ESI character linked — using base module stats (no skill bonuses).</p>
+                : (
+                  <div className="fit-skills">
+                    <div className="fit-skill-group">
+                      <span className="fit-skill-label">Turret skills</span>
+                      <span className="fit-skill-value">
+                        Mining {preview.miningLevel} · Astrogeology {preview.astroLevel}
+                        &nbsp;→ <strong>{pct(preview.turretSkillMult)}</strong>
+                      </span>
+                    </div>
+                    {preview.dronesEnabled && (
+                      <div className="fit-skill-group">
+                        <span className="fit-skill-label">Drone skills</span>
+                        <span className="fit-skill-value">
+                          Drone Interfacing {preview.droneInterfLevel} · Mining Drone Op {preview.droneMiningLevel}
+                          &nbsp;→ <strong>{pct(preview.droneSkillMult)}</strong>
+                        </span>
+                      </div>
+                    )}
                   </div>
-                )}
-              </div>
+                )
+              }
 
               {/* Turrets */}
               {preview.turretsEnabled && (

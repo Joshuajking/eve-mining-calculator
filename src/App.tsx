@@ -301,6 +301,8 @@ export default function App() {
             onAddFleetFromChar={addFleet}
             onSetSessionFleet={setSessionFleet}
             onParsed={setAsteroids}
+            marketPrices={marketPrices}
+            pricesLoading={pricesLoading}
           />
         </div>
         <div className="right-col">
@@ -310,6 +312,7 @@ export default function App() {
             shipProfiles={ships}
             marketPrices={marketPrices}
             pricesLoading={pricesLoading}
+            skillsMap={skillsMap}
           />
         </div>
       </main>

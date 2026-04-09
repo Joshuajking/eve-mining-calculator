@@ -1,4 +1,6 @@
+import { useState, useMemo } from 'react';
 import type { AsteroidRow, FleetProfile, ShipProfile } from '../types';
+import type { StoredSkills } from '../services/esi/types';
 import { computeFleetStats, computeMiningResults, formatTime, formatVolume, formatISK } from '../utils/calculations';
 import { getOreTypeId } from '../data/oreTypeIds';
 import { getCompressedTypeId, COMPRESSION_RATIO } from '../data/compressedOreIds';
@@ -9,6 +11,7 @@ interface Props {
   shipProfiles:  ShipProfile[];
   marketPrices:  Record<number, number>;
   pricesLoading: boolean;
+  skillsMap:     Record<number, StoredSkills>;
 }
 
 /** Buy price per unit for a given ore row, or 0 if unknown / no orders. */
@@ -19,7 +22,29 @@ function getUnitPrice(oreName: string, marketPrices: Record<number, number>): nu
 }
 
 
-export default function ResultsTable({ asteroids, fleet, shipProfiles, marketPrices, pricesLoading }: Props) {
+export default function ResultsTable({ asteroids, fleet, shipProfiles, marketPrices, pricesLoading, skillsMap }: Props) {
+  const [hiddenOres, setHiddenOres] = useState<Set<string>>(new Set());
+
+  // Unique ore names in scan order (first occurrence)
+  const oreTypes = useMemo(() => {
+    const seen = new Set<string>();
+    const list: string[] = [];
+    for (const a of asteroids) {
+      if (!seen.has(a.oreName)) { seen.add(a.oreName); list.push(a.oreName); }
+    }
+    return list;
+  }, [asteroids]);
+
+  function toggleOre(name: string) {
+    setHiddenOres((prev) => {
+      const next = new Set(prev);
+      if (next.has(name)) next.delete(name); else next.add(name);
+      return next;
+    });
+  }
+
+  const visibleAsteroids = hiddenOres.size === 0 ? asteroids : asteroids.filter((a) => !hiddenOres.has(a.oreName));
+
   if (!fleet) {
     return (
       <section className="panel results-panel">
@@ -38,9 +63,9 @@ export default function ResultsTable({ asteroids, fleet, shipProfiles, marketPri
     );
   }
 
-  const stats = computeFleetStats(fleet, shipProfiles);
-  const results = computeMiningResults(asteroids, fleet, shipProfiles);
-  const totalVolume = asteroids.reduce((s, a) => s + a.volumeM3, 0);
+  const stats = computeFleetStats(fleet, shipProfiles, skillsMap);
+  const results = computeMiningResults(visibleAsteroids, fleet, shipProfiles, skillsMap);
+  const totalVolume = visibleAsteroids.reduce((s, a) => s + a.volumeM3, 0);
   const totalTimeSec = results.reduce((s, r) => s + r.timeSeconds, 0);
 
   // Jita sell prices (gold) — from Fuzzwork
@@ -50,13 +75,13 @@ export default function ResultsTable({ asteroids, fleet, shipProfiles, marketPri
   const showPriceCols  = pricesLoading || hasJitaPrices || hasScanPrices;
 
   // Jita-only total (gold) — for the stat chip
-  const totalJitaISK = asteroids.reduce((s, a) => {
+  const totalJitaISK = visibleAsteroids.reduce((s, a) => {
     const jita = getUnitPrice(a.oreName, marketPrices);
     return s + jita * a.quantity;
   }, 0);
 
   // Scan fallback total (green) — only rows where Jita has no price
-  const totalScanISK = asteroids.reduce((s, a) => {
+  const totalScanISK = visibleAsteroids.reduce((s, a) => {
     const jita = getUnitPrice(a.oreName, marketPrices);
     return s + (jita === 0 ? a.priceISK : 0);
   }, 0);
@@ -66,7 +91,7 @@ export default function ResultsTable({ asteroids, fleet, shipProfiles, marketPri
   const avgIskPerM3 = totalVolume > 0 && combinedISK > 0 ? combinedISK / totalVolume : 0;
 
   // Compressed value totals (Jita sell only, 100:1 ratio)
-  const totalCompressedISK = asteroids.reduce((s, a) => {
+  const totalCompressedISK = visibleAsteroids.reduce((s, a) => {
     const cId = getCompressedTypeId(a.oreName);
     const price = cId !== null ? (marketPrices[cId] ?? 0) : 0;
     return s + Math.floor(a.quantity / COMPRESSION_RATIO) * price;
@@ -113,6 +138,27 @@ export default function ResultsTable({ asteroids, fleet, shipProfiles, marketPri
               <span className="group-chip-name">{g.count}× {g.shipName}</span>
               <span className="group-chip-yield">{g.yieldPerSec.toFixed(1)} m³/s</span>
             </div>
+          ))}
+        </div>
+      )}
+
+      {/* Ore type filter pills */}
+      {oreTypes.length > 1 && (
+        <div className="ore-filter-bar">
+          <button
+            className={`ore-pill ${hiddenOres.size === 0 ? 'ore-pill-active' : ''}`}
+            onClick={() => setHiddenOres(new Set())}
+          >
+            All
+          </button>
+          {oreTypes.map((name) => (
+            <button
+              key={name}
+              className={`ore-pill ${hiddenOres.has(name) ? 'ore-pill-hidden' : 'ore-pill-active'}`}
+              onClick={() => toggleOre(name)}
+            >
+              {name}
+            </button>
           ))}
         </div>
       )}
@@ -202,7 +248,7 @@ export default function ResultsTable({ asteroids, fleet, shipProfiles, marketPri
           <tfoot>
             <tr className="total-row">
               <td></td>
-              <td>TOTAL ({asteroids.length} asteroids)</td>
+              <td>TOTAL ({visibleAsteroids.length}{hiddenOres.size > 0 ? ` of ${asteroids.length}` : ''} asteroids)</td>
               <td>{formatVolume(totalVolume)}</td>
               <td className="total-time">{formatTime(totalTimeSec)}</td>
               <td>100%</td>
