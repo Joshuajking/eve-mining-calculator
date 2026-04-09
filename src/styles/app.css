@@ -1225,6 +1225,7 @@ input[type="checkbox"]:checked + .toggle-switch::after {
   display: flex;
   align-items: center;
   gap: 8px;
+  width: 100%;
 }
 
 .skill-row-name {
@@ -1269,8 +1270,12 @@ input[type="checkbox"]:checked + .toggle-switch::after {
   border-radius: 4px;
   padding: 1px 5px;
   flex-shrink: 0;
-  min-width: 34px;
-  text-align: right;
+  width: 34px;
+  text-align: center;
+}
+.skill-row-bonus-empty {
+  background: none;
+  padding: 0;
 }
 
 /* ── Implant pills ───────────────────────────────────────────────────────── */

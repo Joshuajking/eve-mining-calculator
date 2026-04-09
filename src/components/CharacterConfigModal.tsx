@@ -40,9 +40,11 @@ function SkillRow({ name, level }: { name: string; level: number }) {
   return (
     <div className="skill-row">
       <span className="skill-row-name">{SKILL_DISPLAY[name as SkillKey] ?? name}</span>
+      {bonusLabel
+        ? <span className="skill-row-bonus">{bonusLabel}</span>
+        : <span className="skill-row-bonus skill-row-bonus-empty" />}
       <SkillPips level={level} />
       <span className="skill-row-level">{level}</span>
-      {bonusLabel && <span className="skill-row-bonus">{bonusLabel}</span>}
     </div>
   );
 }
