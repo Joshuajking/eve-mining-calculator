@@ -6,7 +6,7 @@ import { MINING_IMPLANT_BADGE, SLOT7_IDS, SLOT10_IDS } from '../data/miningImpla
 import { startLogin } from '../services/esi/auth';
 import FitImporter from './FitImporter';
 import CharacterConfigModal from './CharacterConfigModal';
-import { BoltIcon, TrashIcon } from './Icons';
+import { TrashIcon } from './Icons';
 
 // ── Default base form passed to FitImporter ───────────────────────────────────
 const BLANK_FORM: Omit<ShipProfile, 'id'> = {
@@ -23,12 +23,10 @@ interface Props {
   skillsMap:         Record<number, StoredSkills>;
   charImplants:      Record<number, number[]>;
   charBoosters:      Record<number, number>;
-  activeCharId:      number | null;
   ships:             ShipProfile[];
   assignments:       Record<number, string>;
   charFits:          Record<number, CharacterFit[]>;
   charSelectedFit:   Record<number, string>;
-  onSetActive:       (id: number) => void;
   onLogout:          (id: number) => void;
   onAssign:          (charId: number, shipProfileId: string) => void;
   onAddCharFit:      (charId: number, fit: CharacterFit, ship: ShipProfile) => void;
@@ -68,9 +66,9 @@ function yieldSummary(p: Omit<ShipProfile, 'id'>): string {
 // ── Component ─────────────────────────────────────────────────────────────────
 export default function CharacterManager({
   characters, skillsMap, charImplants, charBoosters,
-  activeCharId, ships, assignments,
+  ships, assignments,
   charFits, charSelectedFit,
-  onSetActive, onLogout, onAssign,
+  onLogout, onAssign,
   onAddCharFit, onRemoveCharFit, onSelectCharFit, onAddFleet,
   onSetCharImplants, onSetBooster, onRefreshAllSkills,
 }: Props) {
@@ -224,7 +222,6 @@ export default function CharacterManager({
       {/* Character cards */}
       {characters.map((c) => {
         const skills   = skillsMap[c.characterId];
-        const isActive = c.characterId === activeCharId;
         const fits     = charFits[c.characterId] ?? [];
         const selFitId = charSelectedFit[c.characterId] ?? '';
 
@@ -239,7 +236,7 @@ export default function CharacterManager({
         const assignedShip = ships.find(s => s.id === assigned);
 
         return (
-          <div key={c.characterId} className={`char-card ${isActive ? 'char-card-active' : ''}`}>
+          <div key={c.characterId} className="char-card">
 
             {/* ── Header row: portrait + info (clickable) + action buttons ── */}
             <div className="char-card-header">
@@ -275,13 +272,6 @@ export default function CharacterManager({
               </div>
 
               <div className="char-card-actions">
-                <button
-                  className={`btn-icon btn-icon-bolt ${isActive ? 'btn-icon-bolt-active' : 'btn-icon-bolt-inactive'}`}
-                  onClick={(e) => { e.stopPropagation(); if (!isActive) onSetActive(c.characterId); }}
-                  title={isActive ? 'Active character' : 'Set as active character'}
-                >
-                  <BoltIcon size={14} />
-                </button>
                 <button
                   className="btn-icon btn-icon-del"
                   title={`Remove ${c.characterName} and all their saved fits`}

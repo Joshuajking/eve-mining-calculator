@@ -16,7 +16,6 @@ interface Props {
   skillsMap:          Record<number, StoredSkills>;
   charImplants:     Record<number, number[]>;
   charBoosters:     Record<number, number>;
-  activeCharId:       number | null;
   charAssignments:    Record<number, string>;
   charFits:           Record<number, CharacterFit[]>;
   charSelectedFit:    Record<number, string>;
@@ -30,7 +29,6 @@ interface Props {
   onEditShip:         (s: ShipProfile) => void;
   onDeleteShip:       (id: string) => void;
   // character actions
-  onSetActiveChar:    (id: number) => void;
   onLogoutChar:       (id: number) => void;
   onAssignShip:       (charId: number, shipId: string) => void;
   onAddCharFit:       (charId: number, fit: CharacterFit, ship: ShipProfile) => void;
@@ -137,12 +135,10 @@ export default function LeftPanel(props: Props) {
             skillsMap={props.skillsMap}
             charImplants={props.charImplants}
             charBoosters={props.charBoosters}
-            activeCharId={props.activeCharId}
             ships={props.ships}
             assignments={props.charAssignments}
             charFits={props.charFits}
             charSelectedFit={props.charSelectedFit}
-            onSetActive={props.onSetActiveChar}
             onLogout={props.onLogoutChar}
             onAssign={props.onAssignShip}
             onAddCharFit={props.onAddCharFit}

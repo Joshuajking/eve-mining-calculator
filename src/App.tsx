@@ -375,7 +375,6 @@ export default function App() {
             skillsMap={skillsMap}
             charImplants={charImplants}
             charBoosters={charBoosters}
-            activeCharId={activeCharId}
             charAssignments={charAssignments}
             onSelectFleet={setActiveId}
             onAddShip={addShip}
@@ -384,7 +383,6 @@ export default function App() {
             onAddFleet={addFleet}
             onEditFleet={editFleet}
             onDeleteFleet={deleteFleet}
-            onSetActiveChar={setActiveCharId}
             onLogoutChar={handleLogoutChar}
             onAssignShip={handleAssignShip}
             charFits={charFits}

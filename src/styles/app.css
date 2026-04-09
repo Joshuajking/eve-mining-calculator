@@ -1038,7 +1038,6 @@ input[type="checkbox"]:checked + .toggle-switch::after {
   transition: border-color 0.12s;
 }
 .char-card:hover { border-color: var(--border-bright); }
-.char-card.char-card-active { border-color: var(--blue); background: #0d1420; }
 
 /* Header row: clickable info + action buttons */
 .char-card-header {
@@ -1768,30 +1767,6 @@ input[type="checkbox"]:checked + .toggle-switch::after {
   to   { transform: rotate(360deg); }
 }
 
-/* Lightning bolt — active = glowing gold, inactive = faint imprint */
-.btn-icon-bolt {
-  border-radius: var(--radius);
-  padding: 4px 6px;
-}
-
-.btn-icon-bolt-active {
-  background: rgba(200, 160, 80, 0.12);
-  border-color: var(--gold-dim);
-  color: var(--gold);
-  cursor: default;
-  box-shadow: 0 0 6px rgba(200, 160, 80, 0.2);
-}
-
-.btn-icon-bolt-inactive {
-  background: transparent;
-  border-color: var(--bg-hover);
-  color: var(--bg-hover);
-}
-.btn-icon-bolt-inactive:hover {
-  background: var(--bg-hover);
-  border-color: var(--border-bright);
-  color: var(--text-secondary);
-}
 
 /* ── Fleet list — character chips ─────────────────────── */
 .fleet-char-chips {
