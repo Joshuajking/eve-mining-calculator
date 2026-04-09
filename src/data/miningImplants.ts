@@ -10,8 +10,16 @@ export const MINING_IMPLANTS: Record<number, number> = {
   22535: 1.05,  // Michi's Excavation Augmentor (+5%)
 };
 
+/** Short display name for each mining implant (used in pill buttons). */
+export const MINING_IMPLANT_NAMES: Record<number, string> = {
+  27175: 'MX-1001 +1%',
+  27174: 'MX-1003 +3%',
+  27173: 'MX-1005 +5%',
+  22535: "Michi's +5%",
+};
+
 /**
- * Returns the combined yield multiplier from all equipped mining implants.
+ * Returns the combined yield multiplier from the given implant type IDs.
  * Implants multiply together (not additive).
  */
 export function getImplantYieldMult(implantTypeIds: number[]): number {

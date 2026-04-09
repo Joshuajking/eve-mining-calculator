@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import type { FleetProfile, ShipProfile, AsteroidRow, CharacterFit } from '../types';
-import type { StoredAuth, StoredSkills, StoredImplants } from '../services/esi/types';
+import type { StoredAuth, StoredSkills } from '../services/esi/types';
 import { computeFleetStats, formatVolume, formatTime, formatISK } from '../utils/calculations';
 import { parseScan } from '../utils/parseScan';
 import { getOreTypeId } from '../data/oreTypeIds';
@@ -23,8 +23,9 @@ interface Props {
   // market prices for ore snapshot
   marketPrices:  Record<number, number>;
   pricesLoading: boolean;
-  skillsMap:     Record<number, StoredSkills>;
-  implantsMap:   Record<number, StoredImplants>;
+  skillsMap:    Record<number, StoredSkills>;
+  charImplants: Record<number, number[]>;
+  charBoosters: Record<number, number>;
 }
 
 type Mode = 'fleet' | 'characters';
@@ -46,7 +47,8 @@ export default function OverviewTab({
   characters, charFits, charSelectedFit,
   onSetSessionFleet,
   onParsed,
-  marketPrices, pricesLoading, skillsMap, implantsMap,
+  marketPrices, pricesLoading, skillsMap,
+  charImplants, charBoosters,
 }: Props) {
   const [mode, setMode] = useState<Mode>('fleet');
   const [snapSort, setSnapSort] = useState<SnapCol>('jitaISK');
@@ -151,7 +153,7 @@ export default function OverviewTab({
   // ── Stats for display ───────────────────────────────────────────────────────
   const activeFleet = fleets.find((f) => f.id === activeFleetId) ?? null;
   const displayFleet = mode === 'fleet' ? activeFleet : ephemeralFleet;
-  const stats = displayFleet ? computeFleetStats(displayFleet, ships, skillsMap, implantsMap) : null;
+  const stats = displayFleet ? computeFleetStats(displayFleet, ships, skillsMap, charImplants, charBoosters) : null;
   const shipCount = displayFleet?.entries.reduce((s, e) => s + e.count, 0) ?? 0;
 
   // ── Scan handlers ──────────────────────────────────────────────────────────

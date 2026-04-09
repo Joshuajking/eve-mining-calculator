@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import type { ShipProfile, FleetProfile, AsteroidRow, CharacterFit } from './types';
-import type { StoredAuth, StoredSkills, StoredImplants } from './services/esi/types';
+import type { StoredAuth, StoredSkills } from './services/esi/types';
 import LeftPanel from './components/LeftPanel';
 import ResultsTable from './components/ResultsTable';
 import EsiLogin from './components/EsiLogin';
@@ -8,7 +8,7 @@ import EsiCallback from './components/EsiCallback';
 import { getOreTypeId } from './data/oreTypeIds';
 import { getCompressedTypeId } from './data/compressedOreIds';
 import { fetchJitaPrices } from './services/esi/market';
-import { fetchSkills, fetchImplants, areSkillsStale, areImplantsStale } from './services/esi/api';
+import { fetchSkills, areSkillsStale } from './services/esi/api';
 import { isTokenExpired } from './services/esi/auth';
 import { parseScan } from './utils/parseScan';
 import './styles/app.css';
@@ -23,7 +23,8 @@ const KEY_ACTIVE_CHAR   = 'emc_esi_active_char_id';      // number (as string)
 const KEY_CHAR_ASSIGN   = 'emc_char_assignments';        // Record<charId, shipProfileId>
 const KEY_CHAR_FITS     = 'emc_char_fits';               // Record<charId, CharacterFit[]>
 const KEY_CHAR_SEL_FIT  = 'emc_char_selected_fit';       // Record<charId, fitId>
-const KEY_IMPLANTS      = 'emc_esi_implants_map';         // Record<charId, StoredImplants>
+const KEY_CHAR_IMPLANTS = 'emc_char_implants';   // Record<charId, number[]> — selected implant type IDs
+const KEY_CHAR_BOOSTERS = 'emc_char_boosters';   // Record<charId, number (%)>
 
 // ── Migration from v1 flat FleetProfile format ────────────────────────────────
 function migrateV1(): { ships: ShipProfile[]; fleets: FleetProfile[] } | null {
@@ -107,9 +108,10 @@ function initState() {
   const charAssignments = loadJSON<Record<number, string>>(KEY_CHAR_ASSIGN, {});
   const charFits        = loadJSON<Record<number, CharacterFit[]>>(KEY_CHAR_FITS, {});
   const charSelectedFit = loadJSON<Record<number, string>>(KEY_CHAR_SEL_FIT, {});
-  const implantsMap     = loadJSON<Record<number, StoredImplants>>(KEY_IMPLANTS, {});
+  const charImplants = loadJSON<Record<number, number[]>>(KEY_CHAR_IMPLANTS, {});
+  const charBoosters = loadJSON<Record<number, number>>(KEY_CHAR_BOOSTERS, {});
 
-  return { ships, fleets, activeId, characters, skillsMap, activeCharId, charAssignments, charFits, charSelectedFit, implantsMap };
+  return { ships, fleets, activeId, characters, skillsMap, activeCharId, charAssignments, charFits, charSelectedFit, charImplants, charBoosters };
 }
 
 // ── App ───────────────────────────────────────────────────────────────────────
@@ -134,7 +136,8 @@ export default function App() {
   const [charAssignments,  setCharAssignments]  = useState<Record<number, string>>(init.charAssignments);
   const [charFits,         setCharFits]         = useState<Record<number, CharacterFit[]>>(init.charFits);
   const [charSelectedFit,  setCharSelectedFit]  = useState<Record<number, string>>(init.charSelectedFit);
-  const [implantsMap,      setImplantsMap]      = useState<Record<number, StoredImplants>>(init.implantsMap);
+  const [charImplants, setCharImplants] = useState<Record<number, number[]>>(init.charImplants);
+  const [charBoosters, setCharBoosters] = useState<Record<number, number>>(init.charBoosters);
   const [sessionFleet,     setSessionFleet]     = useState<FleetProfile | null>(null);
   const [marketPrices,     setMarketPrices]     = useState<Record<number, number>>({});
   const [pricesLoading,    setPricesLoading]    = useState(false);
@@ -148,7 +151,8 @@ export default function App() {
   }, [activeId]);
   useEffect(() => { localStorage.setItem(KEY_CHARACTERS, JSON.stringify(characters)); }, [characters]);
   useEffect(() => { localStorage.setItem(KEY_SKILLS, JSON.stringify(skillsMap)); }, [skillsMap]);
-  useEffect(() => { localStorage.setItem(KEY_IMPLANTS, JSON.stringify(implantsMap)); }, [implantsMap]);
+  useEffect(() => { localStorage.setItem(KEY_CHAR_IMPLANTS, JSON.stringify(charImplants)); }, [charImplants]);
+  useEffect(() => { localStorage.setItem(KEY_CHAR_BOOSTERS, JSON.stringify(charBoosters)); }, [charBoosters]);
   useEffect(() => {
     if (activeCharId) localStorage.setItem(KEY_ACTIVE_CHAR, String(activeCharId));
     else localStorage.removeItem(KEY_ACTIVE_CHAR);
@@ -175,27 +179,21 @@ export default function App() {
       .finally(() => setPricesLoading(false));
   }, [asteroids]);
 
-  // Background skill + implant refresh every hour (refresh data if >6h stale)
+  // Background skill refresh every hour (refresh if >6h stale)
   useEffect(() => {
     const interval = setInterval(() => {
       for (const char of characters) {
-        if (isTokenExpired(char)) continue; // skip — token stale
+        if (isTokenExpired(char)) continue;
         const skills = skillsMap[char.characterId];
         if (!skills || areSkillsStale(skills)) {
           fetchSkills(char.characterId, char.accessToken)
             .then((s) => setSkillsMap((prev) => ({ ...prev, [char.characterId]: s })))
             .catch(() => {});
         }
-        const imp = implantsMap[char.characterId];
-        if (!imp || areImplantsStale(imp)) {
-          fetchImplants(char.characterId, char.accessToken)
-            .then((i) => setImplantsMap((prev) => ({ ...prev, [char.characterId]: i })))
-            .catch(() => {});
-        }
       }
     }, 60 * 60 * 1000); // check every hour
     return () => clearInterval(interval);
-  }, [characters, skillsMap, implantsMap]);
+  }, [characters, skillsMap]);
 
   // Ship CRUD
   function addShip(s: ShipProfile)  { setShips((p) => [...p, s]); }
@@ -224,10 +222,6 @@ export default function App() {
     });
     setSkillsMap((prev) => ({ ...prev, [auth.characterId]: skills }));
     setActiveCharId(auth.characterId);
-    // Fetch implants non-blocking — silently ignore if scope not granted
-    fetchImplants(auth.characterId, auth.accessToken)
-      .then((imp) => setImplantsMap((prev) => ({ ...prev, [auth.characterId]: imp })))
-      .catch(() => {});
   }
 
   function handleLogoutChar(charId: number) {
@@ -236,11 +230,20 @@ export default function App() {
       if (activeCharId === charId) setActiveCharId(remaining[0]?.characterId ?? null);
       return remaining;
     });
-    setSkillsMap((prev)       => { const m = { ...prev }; delete m[charId]; return m; });
-    setImplantsMap((prev)     => { const m = { ...prev }; delete m[charId]; return m; });
-    setCharAssignments((prev) => { const m = { ...prev }; delete m[charId]; return m; });
-    setCharFits((prev)        => { const m = { ...prev }; delete m[charId]; return m; });
-    setCharSelectedFit((prev) => { const m = { ...prev }; delete m[charId]; return m; });
+    setSkillsMap((prev)    => { const m = { ...prev }; delete m[charId]; return m; });
+    setCharImplants((prev) => { const m = { ...prev }; delete m[charId]; return m; });
+    setCharBoosters((prev) => { const m = { ...prev }; delete m[charId]; return m; });
+    setCharAssignments((prev)  => { const m = { ...prev }; delete m[charId]; return m; });
+    setCharFits((prev)         => { const m = { ...prev }; delete m[charId]; return m; });
+    setCharSelectedFit((prev)  => { const m = { ...prev }; delete m[charId]; return m; });
+  }
+
+  function handleSetCharImplants(charId: number, implants: number[]) {
+    setCharImplants((prev) => ({ ...prev, [charId]: implants }));
+  }
+
+  function handleSetBooster(charId: number, pct: number) {
+    setCharBoosters((prev) => ({ ...prev, [charId]: pct }));
   }
 
   function handleAssignShip(charId: number, shipProfileId: string) {
@@ -312,7 +315,8 @@ export default function App() {
             esiSkills={activeSkills}
             characters={characters}
             skillsMap={skillsMap}
-            implantsMap={implantsMap}
+            charImplants={charImplants}
+            charBoosters={charBoosters}
             activeCharId={activeCharId}
             charAssignments={charAssignments}
             onSelectFleet={setActiveId}
@@ -335,6 +339,8 @@ export default function App() {
             onParsed={setAsteroids}
             marketPrices={marketPrices}
             pricesLoading={pricesLoading}
+            onSetCharImplants={handleSetCharImplants}
+            onSetBooster={handleSetBooster}
           />
         </div>
         <div className="right-col">
@@ -345,7 +351,8 @@ export default function App() {
             marketPrices={marketPrices}
             pricesLoading={pricesLoading}
             skillsMap={skillsMap}
-            implantsMap={implantsMap}
+            charImplants={charImplants}
+            charBoosters={charBoosters}
           />
         </div>
       </main>

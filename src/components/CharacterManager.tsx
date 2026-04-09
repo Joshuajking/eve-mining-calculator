@@ -3,6 +3,10 @@ import type { StoredAuth, StoredSkills } from '../services/esi/types';
 import type { ShipProfile, FleetProfile, CharacterFit } from '../types';
 import { SKILL_IDS } from '../data/skillIds';
 import { startLogin } from '../services/esi/auth';
+import { MINING_IMPLANTS, MINING_IMPLANT_NAMES } from '../data/miningImplants';
+
+// Slot 10 implants in display order (None option handled separately)
+const SLOT10_IDS = [27175, 27174, 27173, 22535] as const;
 import FitImporter from './FitImporter';
 import { BoltIcon, TrashIcon } from './Icons';
 
@@ -17,20 +21,24 @@ const BLANK_FORM: Omit<ShipProfile, 'id'> = {
 
 // ── Props ─────────────────────────────────────────────────────────────────────
 interface Props {
-  characters:      StoredAuth[];
-  skillsMap:       Record<number, StoredSkills>;
-  activeCharId:    number | null;
-  ships:           ShipProfile[];
-  assignments:     Record<number, string>;
-  charFits:        Record<number, CharacterFit[]>;
-  charSelectedFit: Record<number, string>;
-  onSetActive:     (id: number) => void;
-  onLogout:        (id: number) => void;
-  onAssign:        (charId: number, shipProfileId: string) => void;
-  onAddCharFit:    (charId: number, fit: CharacterFit, ship: ShipProfile) => void;
-  onRemoveCharFit: (charId: number, fitId: string) => void;
-  onSelectCharFit: (charId: number, fitId: string) => void;
-  onAddFleet:      (f: FleetProfile) => void;
+  characters:       StoredAuth[];
+  skillsMap:        Record<number, StoredSkills>;
+  charImplants:     Record<number, number[]>;
+  charBoosters:     Record<number, number>;
+  activeCharId:     number | null;
+  ships:            ShipProfile[];
+  assignments:      Record<number, string>;
+  charFits:         Record<number, CharacterFit[]>;
+  charSelectedFit:  Record<number, string>;
+  onSetActive:      (id: number) => void;
+  onLogout:         (id: number) => void;
+  onAssign:         (charId: number, shipProfileId: string) => void;
+  onAddCharFit:     (charId: number, fit: CharacterFit, ship: ShipProfile) => void;
+  onRemoveCharFit:  (charId: number, fitId: string) => void;
+  onSelectCharFit:  (charId: number, fitId: string) => void;
+  onAddFleet:       (f: FleetProfile) => void;
+  onSetCharImplants:(charId: number, implants: number[]) => void;
+  onSetBooster:     (charId: number, pct: number) => void;
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -60,10 +68,12 @@ function yieldSummary(p: Omit<ShipProfile, 'id'>): string {
 
 // ── Component ─────────────────────────────────────────────────────────────────
 export default function CharacterManager({
-  characters, skillsMap, activeCharId, ships, assignments,
+  characters, skillsMap, charImplants, charBoosters,
+  activeCharId, ships, assignments,
   charFits, charSelectedFit,
   onSetActive, onLogout, onAssign,
   onAddCharFit, onRemoveCharFit, onSelectCharFit, onAddFleet,
+  onSetCharImplants, onSetBooster,
 }: Props) {
   // Which character's FitImporter is open
   const [importingCharId, setImportingCharId] = useState<number | null>(null);
@@ -182,6 +192,11 @@ export default function CharacterManager({
         const fits      = charFits[c.characterId] ?? [];
         const selFitId  = charSelectedFit[c.characterId] ?? '';
 
+        const activeImplants = charImplants[c.characterId] ?? [];
+        // Which slot 10 implant is selected (0 = none)
+        const slot10Selected = SLOT10_IDS.find((id) => activeImplants.includes(id)) ?? 0;
+        const boosterPct     = charBoosters[c.characterId] ?? 0;
+
         // legacy assignment fallback (used before fits were introduced)
         const assigned     = assignments[c.characterId] ?? '';
         const assignedShip = ships.find(s => s.id === assigned);
@@ -208,6 +223,49 @@ export default function CharacterManager({
                       : `${Math.floor((Date.now() - skills.fetchedAt) / 60000)}m ago`}
                   </span>
                 )}
+              </div>
+
+              {/* ── Slot 10 implant ──────────────────────────────────── */}
+              <div className="char-implants">
+                <span className="char-implants-label">Slot 10:</span>
+                {/* None option */}
+                <button
+                  className={`implant-pill ${slot10Selected === 0 ? 'implant-pill-on' : 'implant-pill-off'}`}
+                  onClick={() => onSetCharImplants(c.characterId, [])}
+                  title="No slot 10 implant"
+                >
+                  None
+                </button>
+                {SLOT10_IDS.map((typeId) => (
+                  <button
+                    key={typeId}
+                    className={`implant-pill ${slot10Selected === typeId ? 'implant-pill-on' : 'implant-pill-off'}`}
+                    onClick={() => onSetCharImplants(c.characterId, [typeId])}
+                    title={`${MINING_IMPLANT_NAMES[typeId]} — +${((MINING_IMPLANTS[typeId] - 1) * 100).toFixed(0)}% yield`}
+                  >
+                    {MINING_IMPLANT_NAMES[typeId]}
+                  </button>
+                ))}
+              </div>
+
+              {/* ── Drug booster ─────────────────────────────────────── */}
+              <div className="char-booster-row">
+                <span className="char-booster-label">Drug booster:</span>
+                <div className="num-input-row char-booster-input">
+                  <button type="button" className="step-btn"
+                    onClick={() => onSetBooster(c.characterId, Math.max(0, boosterPct - 1))}>−</button>
+                  <input
+                    type="number"
+                    value={boosterPct}
+                    min={0}
+                    max={25}
+                    step={1}
+                    onChange={(e) => onSetBooster(c.characterId, Math.max(0, parseFloat(e.target.value) || 0))}
+                  />
+                  <button type="button" className="step-btn"
+                    onClick={() => onSetBooster(c.characterId, Math.min(25, boosterPct + 1))}>+</button>
+                </div>
+                <span className="char-booster-unit">%</span>
               </div>
 
               {/* ── Fits list ────────────────────────────────────────── */}

@@ -1031,7 +1031,7 @@ input[type="checkbox"]:checked + .toggle-switch::after {
   border-radius: var(--radius);
   padding: 12px 14px;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 12px;
   margin-bottom: 8px;
   transition: border-color 0.12s;
@@ -1068,6 +1068,93 @@ input[type="checkbox"]:checked + .toggle-switch::after {
 .char-card-skills {
   font-size: 11px;
   color: var(--text-secondary);
+}
+
+/* ── Implant pills ───────────────────────────────────────────────────────── */
+.char-implants {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin-top: 5px;
+}
+
+.char-implants-label {
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.implant-pill {
+  font-size: 10px;
+  font-family: var(--font);
+  padding: 2px 7px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: opacity 0.15s, background 0.15s;
+  white-space: nowrap;
+}
+
+.implant-pill-on {
+  background: rgba(74, 188, 145, 0.18);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.implant-pill-on:hover {
+  background: rgba(74, 188, 145, 0.28);
+}
+
+.implant-pill-off {
+  background: rgba(255,255,255,0.04);
+  border-color: var(--border-bright);
+  color: var(--text-dim);
+  text-decoration: line-through;
+  opacity: 0.6;
+}
+
+.implant-pill-off:hover {
+  opacity: 0.9;
+}
+
+/* ── Drug booster row ────────────────────────────────────────────────────── */
+.char-booster-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 5px;
+}
+
+.char-booster-label {
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.char-booster-input {
+  display: flex;
+  align-items: center;
+  gap: 0;
+}
+
+.char-booster-input input {
+  width: 38px;
+  text-align: center;
+  font-size: 11px;
+  padding: 2px 3px;
+}
+
+.char-booster-unit {
+  font-size: 11px;
+  color: var(--text-secondary);
+  margin-left: 2px;
 }
 
 .char-card-assign {

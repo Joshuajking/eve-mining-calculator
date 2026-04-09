@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { ShipProfile, FleetProfile, CharacterFit, AsteroidRow } from '../types';
-import type { StoredAuth, StoredSkills, StoredImplants } from '../services/esi/types';
+import type { StoredAuth, StoredSkills } from '../services/esi/types';
 import ShipProfileManager from './ShipProfileManager';
 import FleetManager from './FleetManager';
 import CharacterManager from './CharacterManager';
@@ -14,7 +14,8 @@ interface Props {
   esiSkills:          StoredSkills | null;
   characters:         StoredAuth[];
   skillsMap:          Record<number, StoredSkills>;
-  implantsMap:        Record<number, StoredImplants>;
+  charImplants:     Record<number, number[]>;
+  charBoosters:     Record<number, number>;
   activeCharId:       number | null;
   charAssignments:    Record<number, string>;
   charFits:           Record<number, CharacterFit[]>;
@@ -35,7 +36,9 @@ interface Props {
   onAddCharFit:       (charId: number, fit: CharacterFit, ship: ShipProfile) => void;
   onRemoveCharFit:    (charId: number, fitId: string) => void;
   onSelectCharFit:    (charId: number, fitId: string) => void;
-  onAddFleetFromChar: (f: FleetProfile) => void;
+  onAddFleetFromChar:  (f: FleetProfile) => void;
+  onSetCharImplants:   (charId: number, implants: number[]) => void;
+  onSetBooster:        (charId: number, pct: number) => void;
   // session fleet (built from character selections in Overview)
   onSetSessionFleet:  (f: FleetProfile | null) => void;
   // scan (passed to Overview tab)
@@ -95,7 +98,8 @@ export default function LeftPanel(props: Props) {
             marketPrices={props.marketPrices}
             pricesLoading={props.pricesLoading}
             skillsMap={props.skillsMap}
-            implantsMap={props.implantsMap}
+            charImplants={props.charImplants}
+            charBoosters={props.charBoosters}
           />
         )}
 
@@ -129,6 +133,8 @@ export default function LeftPanel(props: Props) {
           <CharacterManager
             characters={props.characters}
             skillsMap={props.skillsMap}
+            charImplants={props.charImplants}
+            charBoosters={props.charBoosters}
             activeCharId={props.activeCharId}
             ships={props.ships}
             assignments={props.charAssignments}
@@ -141,6 +147,8 @@ export default function LeftPanel(props: Props) {
             onRemoveCharFit={props.onRemoveCharFit}
             onSelectCharFit={props.onSelectCharFit}
             onAddFleet={props.onAddFleetFromChar}
+            onSetCharImplants={props.onSetCharImplants}
+            onSetBooster={props.onSetBooster}
           />
         )}
       </div>

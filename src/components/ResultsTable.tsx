@@ -1,6 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import type { AsteroidRow, FleetProfile, ShipProfile } from '../types';
-import type { StoredSkills, StoredImplants } from '../services/esi/types';
+import type { StoredSkills } from '../services/esi/types';
 import { computeFleetStats, computeMiningResults, formatTime, formatVolume, formatISK } from '../utils/calculations';
 import { getOreTypeId } from '../data/oreTypeIds';
 import { getCompressedTypeId, COMPRESSION_RATIO } from '../data/compressedOreIds';
@@ -12,7 +12,8 @@ interface Props {
   marketPrices:  Record<number, number>;
   pricesLoading: boolean;
   skillsMap:     Record<number, StoredSkills>;
-  implantsMap:   Record<number, StoredImplants>;
+  charImplants:  Record<number, number[]>;
+  charBoosters:  Record<number, number>;
 }
 
 /** Buy price per unit for a given ore row, or 0 if unknown / no orders. */
@@ -26,7 +27,7 @@ function getUnitPrice(oreName: string, marketPrices: Record<number, number>): nu
 type SortCol = 'index' | 'ore' | 'volume' | 'time' | 'pct' | 'iskPerM3' | 'fieldValue' | 'compressed';
 type SortDir = 'asc' | 'desc';
 
-export default function ResultsTable({ asteroids, fleet, shipProfiles, marketPrices, pricesLoading, skillsMap, implantsMap }: Props) {
+export default function ResultsTable({ asteroids, fleet, shipProfiles, marketPrices, pricesLoading, skillsMap, charImplants, charBoosters }: Props) {
   const [hiddenOres, setHiddenOres] = useState<Set<string>>(new Set());
   const [sortCol, setSortCol] = useState<SortCol>('index');
   const [sortDir, setSortDir] = useState<SortDir>('asc');
@@ -59,9 +60,9 @@ export default function ResultsTable({ asteroids, fleet, shipProfiles, marketPri
   // Compute results unconditionally (empty when no fleet/asteroids) so hooks aren't conditional
   const results = useMemo(
     () => fleet && visibleAsteroids.length > 0
-      ? computeMiningResults(visibleAsteroids, fleet, shipProfiles, skillsMap, implantsMap)
+      ? computeMiningResults(visibleAsteroids, fleet, shipProfiles, skillsMap, charImplants, charBoosters)
       : [],
-    [visibleAsteroids, fleet, shipProfiles, skillsMap, implantsMap]
+    [visibleAsteroids, fleet, shipProfiles, skillsMap, charImplants, charBoosters]
   );
 
   const sortedResults = useMemo(() => {
@@ -120,7 +121,7 @@ export default function ResultsTable({ asteroids, fleet, shipProfiles, marketPri
     );
   }
 
-  const stats = computeFleetStats(fleet, shipProfiles, skillsMap, implantsMap);
+  const stats = computeFleetStats(fleet, shipProfiles, skillsMap, charImplants, charBoosters);
   const totalVolume = visibleAsteroids.reduce((s, a) => s + a.volumeM3, 0);
   const totalTimeSec = results.reduce((s, r) => s + r.timeSeconds, 0);
 

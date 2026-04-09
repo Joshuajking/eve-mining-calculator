@@ -1,5 +1,5 @@
 import type { ShipProfile, FleetProfile, FleetStats, FleetBoost, GroupStat, MiningResult, AsteroidRow } from '../types';
-import type { StoredSkills, StoredImplants } from '../services/esi/types';
+import type { StoredSkills } from '../services/esi/types';
 import { SKILL_IDS } from '../data/skillIds';
 import { getHullBonus } from '../data/shipHullBonuses';
 import { getImplantYieldMult } from '../data/miningImplants';
@@ -102,7 +102,8 @@ export function computeFleetStats(
   fleet: FleetProfile,
   shipProfiles: ShipProfile[],
   skillsMap?: Record<number, StoredSkills>,
-  implantsMap?: Record<number, StoredImplants>
+  charImplants?: Record<number, number[]>,
+  charBoostersMap?: Record<number, number>,
 ): FleetStats {
   const profileMap = new Map(shipProfiles.map((s) => [s.id, s]));
   const boost = fleet.boost;
@@ -126,13 +127,16 @@ export function computeFleetStats(
       const hullTurret  = hullBonus?.turretYieldMult ?? 1.0;
       const hullDrone   = hullBonus?.droneYieldMult  ?? 1.0;
 
-      // Implant bonus
-      const implantIds  = implantsMap?.[entry.charId]?.implants ?? [];
+      // Implant bonus — user-selected implants from character card
+      const implantIds  = charImplants?.[entry.charId] ?? [];
       const implantMult = getImplantYieldMult(implantIds);
 
+      // Drug booster bonus (manual % input by user)
+      const boosterMult = 1 + (charBoostersMap?.[entry.charId] ?? 0) / 100;
+
       charMults = {
-        turret: baseMults.turret * hullTurret * implantMult,
-        drone:  baseMults.drone  * hullDrone  * implantMult,
+        turret: baseMults.turret * hullTurret * implantMult * boosterMult,
+        drone:  baseMults.drone  * hullDrone  * implantMult * boosterMult,
       };
     }
 
@@ -173,9 +177,10 @@ export function computeMiningResults(
   fleet: FleetProfile,
   shipProfiles: ShipProfile[],
   skillsMap?: Record<number, StoredSkills>,
-  implantsMap?: Record<number, StoredImplants>
+  charImplants?: Record<number, number[]>,
+  charBoostersMap?: Record<number, number>,
 ): MiningResult[] {
-  const stats = computeFleetStats(fleet, shipProfiles, skillsMap, implantsMap);
+  const stats = computeFleetStats(fleet, shipProfiles, skillsMap, charImplants, charBoostersMap);
   const totalVolume = asteroids.reduce((s, a) => s + a.volumeM3, 0);
   const rate = stats.fleetDepletionPerSec;
 
