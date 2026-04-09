@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { StoredAuth, StoredSkills } from '../services/esi/types';
 import type { ShipProfile, FleetProfile, CharacterFit } from '../types';
 import { SKILL_IDS } from '../data/skillIds';
-import { MINING_IMPLANT_NAMES } from '../data/miningImplants';
+import { MINING_IMPLANT_BADGE, SLOT7_IDS, SLOT10_ORE_IDS, SLOT10_ICE_IDS } from '../data/miningImplants';
 import { startLogin } from '../services/esi/auth';
 import FitImporter from './FitImporter';
 import CharacterConfigModal from './CharacterConfigModal';
@@ -199,7 +199,8 @@ export default function CharacterManager({
 
         // Config badges shown on card
         const activeImplants = charImplants[c.characterId] ?? [];
-        const slot10Id       = [27175, 27174, 27173, 22535].find(id => activeImplants.includes(id));
+        const ALL_IMPLANT_IDS = [...SLOT7_IDS, ...SLOT10_ORE_IDS, ...SLOT10_ICE_IDS];
+        const activeImplantIds = ALL_IMPLANT_IDS.filter(id => activeImplants.includes(id));
         const boosterPct     = charBoosters[c.characterId] ?? 0;
 
         // legacy assignment fallback
@@ -225,13 +226,13 @@ export default function CharacterManager({
                 <div className="char-card-info">
                   <div className="char-card-name">{c.characterName}</div>
                   <div className="char-card-skills">{skillSummary(skills)}</div>
-                  {(slot10Id || boosterPct > 0) && (
+                  {(activeImplantIds.length > 0 || boosterPct > 0) && (
                     <div className="char-config-badges">
-                      {slot10Id && (
-                        <span className="char-config-badge char-config-badge-implant">
-                          💉 {MINING_IMPLANT_NAMES[slot10Id]}
+                      {activeImplantIds.map(id => (
+                        <span key={id} className="char-config-badge char-config-badge-implant">
+                          💉 {MINING_IMPLANT_BADGE[id]}
                         </span>
-                      )}
+                      ))}
                       {boosterPct > 0 && (
                         <span className="char-config-badge char-config-badge-booster">
                           ⚗ +{boosterPct}%

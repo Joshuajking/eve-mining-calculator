@@ -1250,8 +1250,9 @@ input[type="checkbox"]:checked + .toggle-switch::after {
   border: 1px solid var(--border-bright);
 }
 
-.skill-pip-filled  { background: var(--accent); border-color: var(--accent); }
-.skill-pip-empty   { background: transparent; }
+.skill-pip-filled  { background: #5b9fd4; border-color: #5b9fd4; }
+.skill-pip-max     { background: #7fc4f5; border-color: #7fc4f5; }
+.skill-pip-empty   { background: transparent; border-color: var(--border-bright); }
 
 .skill-row-level {
   font-size: 11px;
@@ -1290,6 +1291,19 @@ input[type="checkbox"]:checked + .toggle-switch::after {
   white-space: nowrap;
 }
 
+.implant-group {
+  margin-top: 8px;
+}
+
+.implant-group-label {
+  font-size: 9px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: var(--text-dim);
+  margin-bottom: 3px;
+}
+
 .implant-pill {
   font-size: 10px;
   font-family: var(--font);
@@ -1313,14 +1327,14 @@ input[type="checkbox"]:checked + .toggle-switch::after {
 
 .implant-pill-off {
   background: rgba(255,255,255,0.04);
-  border-color: var(--border-bright);
-  color: var(--text-dim);
-  text-decoration: line-through;
-  opacity: 0.6;
+  border-color: rgba(255,255,255,0.12);
+  color: rgba(180,195,210,0.55);
 }
 
 .implant-pill-off:hover {
-  opacity: 0.9;
+  color: rgba(180,195,210,0.85);
+  border-color: rgba(255,255,255,0.25);
+  background: rgba(255,255,255,0.08);
 }
 
 /* ── Drug booster row ────────────────────────────────────────────────────── */
@@ -1361,9 +1375,9 @@ input[type="checkbox"]:checked + .toggle-switch::after {
 
 .char-card-assign {
   display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 4px;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 6px;
 }
 
 .char-card-assign label {
@@ -1372,11 +1386,10 @@ input[type="checkbox"]:checked + .toggle-switch::after {
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--text-secondary);
-  white-space: nowrap;
 }
 
 .char-ship-select {
-  flex: 1;
+  width: 100%;
   background: #0a0e14;
   border: 1px solid var(--border-bright);
   border-radius: var(--radius);
@@ -1385,6 +1398,7 @@ input[type="checkbox"]:checked + .toggle-switch::after {
   font-size: 12px;
   padding: 3px 6px;
   outline: none;
+  box-sizing: border-box;
 }
 .char-ship-select:focus { border-color: var(--blue); }
 

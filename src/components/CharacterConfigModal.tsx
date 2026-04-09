@@ -1,9 +1,9 @@
 import type { StoredAuth, StoredSkills } from '../services/esi/types';
 import { SKILL_IDS, SKILL_DISPLAY, SKILL_BONUS_PER_LEVEL } from '../data/skillIds';
-import { MINING_IMPLANTS, MINING_IMPLANT_NAMES } from '../data/miningImplants';
-
-// Slot 10 implants in display order
-const SLOT10_IDS = [27175, 27174, 27173, 22535] as const;
+import {
+  SLOT7_IDS, SLOT10_ORE_IDS, SLOT10_ICE_IDS,
+  MINING_IMPLANTS, MINING_IMPLANT_NAMES,
+} from '../data/miningImplants';
 
 // Skills shown in the modal, grouped
 const LASER_SKILLS  = ['Mining', 'Astrogeology', 'MiningBarge', 'Exhumers', 'MiningUpgrades', 'IceHarvesting'] as const;
@@ -24,9 +24,12 @@ interface Props {
 function SkillPips({ level }: { level: number }) {
   return (
     <span className="skill-pips">
-      {Array.from({ length: 5 }, (_, i) => (
-        <span key={i} className={`skill-pip ${i < level ? 'skill-pip-filled' : 'skill-pip-empty'}`} />
-      ))}
+      {Array.from({ length: 5 }, (_, i) => {
+        let cls = 'skill-pip ';
+        if (i < level) cls += level === 5 ? 'skill-pip-max' : 'skill-pip-filled';
+        else           cls += 'skill-pip-empty';
+        return <span key={i} className={cls} />;
+      })}
     </span>
   );
 }
@@ -44,12 +47,56 @@ function SkillRow({ name, level }: { name: string; level: number }) {
   );
 }
 
+// ── Implant group row ─────────────────────────────────────────────────────────
+interface ImplantGroupProps {
+  label:    string;
+  ids:      readonly number[];
+  selected: number;   // 0 = none
+  implants: number[];
+  onSetImplants: (imp: number[]) => void;
+}
+function ImplantGroup({ label, ids, selected, implants, onSetImplants }: ImplantGroupProps) {
+  /** Toggle a slot — remove any existing slot member, add new one (or clear). */
+  function pick(typeId: number) {
+    const without = implants.filter(id => !(ids as readonly number[]).includes(id));
+    onSetImplants(typeId === 0 ? without : [...without, typeId]);
+  }
+
+  return (
+    <div className="implant-group">
+      <div className="implant-group-label">{label}</div>
+      <div className="char-implants">
+        <button
+          className={`implant-pill ${selected === 0 ? 'implant-pill-on' : 'implant-pill-off'}`}
+          onClick={() => pick(0)}
+        >
+          None
+        </button>
+        {ids.map((typeId) => (
+          <button
+            key={typeId}
+            className={`implant-pill ${selected === typeId ? 'implant-pill-on' : 'implant-pill-off'}`}
+            onClick={() => pick(typeId)}
+            title={`×${MINING_IMPLANTS[typeId].toFixed(4)} yield`}
+          >
+            {MINING_IMPLANT_NAMES[typeId]}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export default function CharacterConfigModal({
   character, skills, implants, boosterPct,
   onClose, onSetImplants, onSetBooster,
 }: Props) {
   const s = skills?.skills ?? {};
-  const slot10 = SLOT10_IDS.find((id) => implants.includes(id)) ?? 0;
+
+  // Current selection per slot
+  const slot7     = SLOT7_IDS.find(id => implants.includes(id))         ?? 0;
+  const slot10Ore = SLOT10_ORE_IDS.find(id => implants.includes(id))    ?? 0;
+  const slot10Ice = SLOT10_ICE_IDS.find(id => implants.includes(id))    ?? 0;
 
   // Close on backdrop click
   function handleBackdrop(e: React.MouseEvent) {
@@ -101,26 +148,30 @@ export default function CharacterConfigModal({
             ))}
           </div>
 
-          {/* ── Slot 10 Implant ─────────────────────────────────── */}
-          <div className="char-modal-section-label" style={{ marginTop: 14 }}>Slot 10 Implant</div>
-          <div className="char-implants">
-            <button
-              className={`implant-pill ${slot10 === 0 ? 'implant-pill-on' : 'implant-pill-off'}`}
-              onClick={() => onSetImplants([])}
-            >
-              None
-            </button>
-            {SLOT10_IDS.map((typeId) => (
-              <button
-                key={typeId}
-                className={`implant-pill ${slot10 === typeId ? 'implant-pill-on' : 'implant-pill-off'}`}
-                onClick={() => onSetImplants([typeId])}
-                title={`+${((MINING_IMPLANTS[typeId] - 1) * 100).toFixed(0)}% yield`}
-              >
-                {MINING_IMPLANT_NAMES[typeId]}
-              </button>
-            ))}
-          </div>
+          {/* ── Implants ────────────────────────────────────────── */}
+          <div className="char-modal-section-label" style={{ marginTop: 14 }}>Implants</div>
+
+          <ImplantGroup
+            label="Slot 07 • Ore Yield"
+            ids={SLOT7_IDS}
+            selected={slot7}
+            implants={implants}
+            onSetImplants={onSetImplants}
+          />
+          <ImplantGroup
+            label="Slot 10 • Ore Yield"
+            ids={SLOT10_ORE_IDS}
+            selected={slot10Ore}
+            implants={implants}
+            onSetImplants={onSetImplants}
+          />
+          <ImplantGroup
+            label="Slot 10 • Ice Harvesting"
+            ids={SLOT10_ICE_IDS}
+            selected={slot10Ice}
+            implants={implants}
+            onSetImplants={onSetImplants}
+          />
 
           {/* ── Drug Booster ────────────────────────────────────── */}
           <div className="char-modal-section-label" style={{ marginTop: 14 }}>Drug Booster</div>
