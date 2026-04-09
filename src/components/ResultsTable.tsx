@@ -231,7 +231,7 @@ export default function ResultsTable({ asteroids, fleet, shipProfiles, marketPri
               <SortTh col="index"     active={sortCol} dir={sortDir} onSort={handleSort}>#</SortTh>
               <SortTh col="ore"       active={sortCol} dir={sortDir} onSort={handleSort}>Ore Type</SortTh>
               <SortTh col="volume"    active={sortCol} dir={sortDir} onSort={handleSort}>Volume</SortTh>
-              {fleet && <SortTh col="time" active={sortCol} dir={sortDir} onSort={handleSort}>Time to Mine</SortTh>}
+              <SortTh col="time" active={sortCol} dir={sortDir} onSort={handleSort}>Time to Mine</SortTh>
               <SortTh col="pct"       active={sortCol} dir={sortDir} onSort={handleSort}>% of Field</SortTh>
               {showPriceCols && <SortTh col="iskPerM3"   active={sortCol} dir={sortDir} onSort={handleSort} className="col-isk-header">ISK / m³</SortTh>}
               {showPriceCols && <SortTh col="fieldValue" active={sortCol} dir={sortDir} onSort={handleSort} className="col-isk-header">Field Value</SortTh>}
@@ -260,7 +260,7 @@ export default function ResultsTable({ asteroids, fleet, shipProfiles, marketPri
                   <td className="col-num">{i + 1}</td>
                   <td className="col-ore">{r.asteroid.oreName}</td>
                   <td className="col-vol">{formatVolume(r.asteroid.volumeM3)}</td>
-                  {fleet && <td className="col-time">{formatTime(r.timeSeconds)}</td>}
+                  <td className="col-time">{fleet ? formatTime(r.timeSeconds) : <span className="price-unknown">—</span>}</td>
                   <td className="col-pct">
                     <div className="pct-bar-wrap">
                       <div className="pct-bar" style={{ width: `${r.percentOfField.toFixed(1)}%` }} />
@@ -310,7 +310,7 @@ export default function ResultsTable({ asteroids, fleet, shipProfiles, marketPri
               <td></td>
               <td>TOTAL ({visibleAsteroids.length}{hiddenOres.size > 0 ? ` of ${asteroids.length}` : ''} asteroids)</td>
               <td>{formatVolume(totalVolume)}</td>
-              {fleet && <td className="total-time">{formatTime(totalTimeSec)}</td>}
+              <td className="total-time">{fleet ? formatTime(totalTimeSec) : <span className="price-unknown">—</span>}</td>
               <td>100%</td>
               {showPriceCols && (
                 <td className="col-isk total-isk">
