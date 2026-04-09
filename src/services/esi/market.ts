@@ -82,3 +82,24 @@ export async function fetchJitaPrices(typeIds: number[]): Promise<Record<number,
 export function clearPriceCache() {
   localStorage.removeItem(CACHE_KEY);
 }
+
+/**
+ * Remove zero-price entries for the given type IDs from cache without
+ * resetting fetchedAt, so fetchJitaPrices will re-fetch only those IDs
+ * while the 1-hour TTL for good prices keeps running.
+ */
+export function purgeMissingFromCache(typeIds: number[]): void {
+  try {
+    const raw = localStorage.getItem(CACHE_KEY);
+    if (!raw) return;
+    const cached = JSON.parse(raw) as PriceCache;
+    let changed = false;
+    for (const id of typeIds) {
+      if (cached.prices[id] === 0) {
+        delete cached.prices[id];
+        changed = true;
+      }
+    }
+    if (changed) localStorage.setItem(CACHE_KEY, JSON.stringify(cached));
+  } catch { /* ignore */ }
+}

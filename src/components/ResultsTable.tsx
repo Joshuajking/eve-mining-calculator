@@ -152,9 +152,11 @@ export default function ResultsTable({ asteroids, fleet, shipProfiles, marketPri
     return s + Math.floor(a.quantity / COMPRESSION_RATIO) * price;
   }, 0);
 
-  // Per-miner ISK share
-  const totalMiners = fleet ? fleet.entries.reduce((s, e) => s + e.count, 0) : 0;
-  const iskPerMiner = totalMiners > 0 && combinedISK > 0 ? combinedISK / totalMiners : 0;
+  // Per-miner ISK stats
+  const totalMiners    = fleet ? fleet.entries.reduce((s, e) => s + e.count, 0) : 0;
+  const fieldHours     = totalTimeSec > 0 ? totalTimeSec / 3600 : 0;
+  const iskPerMiner    = totalMiners > 0 && combinedISK > 0 ? combinedISK / totalMiners : 0;
+  const iskPerMinerHr  = iskPerMiner > 0 && fieldHours > 0 ? iskPerMiner / fieldHours : 0;
 
   return (
     <section className="panel results-panel">
@@ -169,38 +171,30 @@ export default function ResultsTable({ asteroids, fleet, shipProfiles, marketPri
         }
       </div>
 
-      {/* Fleet stats bar — only when a fleet is active */}
-      {fleet && stats && (
-        <div className="fleet-stats-bar">
-          <StatChip label="Fleet yield/sec" value={`${stats.fleetYieldPerSec.toFixed(1)} m³/s`} />
-          <StatChip label="Fleet yield/min" value={`${Math.round(stats.fleetYieldPerSec * 60).toLocaleString()} m³`} />
-          <StatChip label="Cargo full (fastest)" value={formatTime(stats.cargoFullTimeSec)} />
-          <StatChip label="Total field time" value={formatTime(totalTimeSec)} highlight />
-          {pricesLoading && <StatChip label="Field value (Jita)" value="fetching…" />}
-          {!pricesLoading && totalJitaISK > 0 && (
-            <StatChip label="Field value (Jita)" value={formatISK(totalJitaISK)} gold />
-          )}
-          {!pricesLoading && totalCompressedISK > 0 && (
-            <StatChip label="Compressed (Jita)" value={formatISK(totalCompressedISK)} gold />
-          )}
-          {pricesLoading && <StatChip label="ISK / miner" value="fetching…" />}
-          {!pricesLoading && iskPerMiner > 0 && (
-            <StatChip label={`ISK / miner (${totalMiners})`} value={formatISK(iskPerMiner)} />
-          )}
-        </div>
-      )}
+      {/* Fleet stats bar — always visible, shows -- when no fleet */}
+      <div className="fleet-stats-bar">
+        <StatChip label="Fleet yield/sec"      value={stats ? `${stats.fleetYieldPerSec.toFixed(1)} m³/s` : '--'} />
+        <StatChip label="Fleet yield/min"      value={stats ? `${Math.round(stats.fleetYieldPerSec * 60).toLocaleString()} m³` : '--'} />
+        <StatChip label="Cargo full (fastest)" value={stats ? formatTime(stats.cargoFullTimeSec) : '--'} />
+        {pricesLoading
+          ? <StatChip label="ISK/miner/hr" value="fetching…" />
+          : <StatChip
+              label={`ISK/miner/hr${totalMiners > 0 ? ` (${totalMiners})` : ''}`}
+              value={iskPerMinerHr > 0 ? formatISK(iskPerMinerHr) : '--'}
+              subValue={iskPerMiner > 0 ? `(${formatISK(iskPerMiner)})` : undefined}
+            />
+        }
+        <StatChip label="Total field time"     value={fleet ? formatTime(totalTimeSec) : '--'} highlight />
+        {pricesLoading
+          ? <StatChip label="Field value (Jita)" value="fetching…" />
+          : <StatChip label="Field value (Jita)" value={totalJitaISK > 0 ? formatISK(totalJitaISK) : '--'} gold={totalJitaISK > 0} />
+        }
+        {pricesLoading
+          ? <StatChip label="Compressed (Jita)" value="fetching…" />
+          : <StatChip label="Compressed (Jita)" value={totalCompressedISK > 0 ? formatISK(totalCompressedISK) : '--'} gold={totalCompressedISK > 0} />
+        }
+      </div>
 
-      {/* Per-group breakdown */}
-      {stats && stats.groupStats.length > 1 && (
-        <div className="group-chips">
-          {stats.groupStats.map((g) => (
-            <div key={g.shipProfileId} className="group-chip">
-              <span className="group-chip-name">{g.count}× {g.shipName}</span>
-              <span className="group-chip-yield">{g.yieldPerSec.toFixed(1)} m³/s</span>
-            </div>
-          ))}
-        </div>
-      )}
 
       {/* Ore type filter pills */}
       {oreTypes.length > 1 && (
@@ -376,11 +370,14 @@ function SortTh({ col, active, dir, onSort, children, className }: {
   );
 }
 
-function StatChip({ label, value, highlight, gold }: { label: string; value: string; highlight?: boolean; gold?: boolean }) {
+function StatChip({ label, value, subValue, highlight, gold }: { label: string; value: string; subValue?: string; highlight?: boolean; gold?: boolean }) {
   return (
     <div className={`stat-chip ${highlight ? 'stat-chip-highlight' : ''} ${gold ? 'stat-chip-gold' : ''}`}>
       <span className="stat-label">{label}</span>
-      <span className="stat-value">{value}</span>
+      <span className="stat-value">
+        {value}
+        {subValue && <span className="stat-value-sub">{subValue}</span>}
+      </span>
     </div>
   );
 }

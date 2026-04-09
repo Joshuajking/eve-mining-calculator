@@ -30,7 +30,7 @@ interface Props {
 }
 
 type Mode = 'fleet' | 'characters';
-type SnapCol = 'ore' | 'volumeM3' | 'timeSeconds' | 'scanISK' | 'jitaISK' | 'compressedISK';
+type SnapCol = 'ore' | 'iskPerM3' | 'volumeM3' | 'timeSeconds' | 'scanISK' | 'jitaISK' | 'compressedISK';
 
 /** Compact volume: 1,234,567 → "1.235M m³",  45,000 → "45.0k m³" */
 function formatVolumeShort(m3: number): string {
@@ -39,16 +39,6 @@ function formatVolumeShort(m3: number): string {
   return m3.toFixed(0) + ' m³';
 }
 
-function yieldSummary(ships: ShipProfile[], shipProfileId: string): string {
-  const p = ships.find((s) => s.id === shipProfileId);
-  if (!p) return '';
-  const parts: string[] = [];
-  if (p.turretsEnabled && p.turretsPerShip > 0)
-    parts.push(`${p.turretsPerShip}× ${p.yieldPerTurret.toFixed(0)} m³`);
-  if (p.dronesEnabled && p.droneCount > 0)
-    parts.push(`${p.droneCount} drones`);
-  return parts.join(' + ');
-}
 
 export default function OverviewTab({
   fleets, ships, activeFleetId, onSelectFleet,
@@ -59,7 +49,7 @@ export default function OverviewTab({
   charImplants, charBoosters,
 }: Props) {
   const [mode, setMode] = useState<Mode>('fleet');
-  const [snapSort, setSnapSort] = useState<SnapCol>('jitaISK');
+  const [snapSort, setSnapSort] = useState<SnapCol>('iskPerM3');
   const [snapDir,  setSnapDir]  = useState<'asc' | 'desc'>('desc');
 
   function handleSnapSort(col: SnapCol) {
@@ -218,11 +208,16 @@ export default function OverviewTab({
         volumeM3:      existing.volumeM3 + a.volumeM3,
       });
     }
-    return [...map.entries()].map(([name, vals]) => ({
-      name,
-      ...vals,
-      timeSeconds: depletionRate > 0 ? vals.volumeM3 / depletionRate : Infinity,
-    }));
+    return [...map.entries()].map(([name, vals]) => {
+      const bestISK  = vals.jitaISK > 0 ? vals.jitaISK : vals.scanISK;
+      const iskPerM3 = vals.volumeM3 > 0 ? bestISK / vals.volumeM3 : 0;
+      return {
+        name,
+        ...vals,
+        iskPerM3,
+        timeSeconds: depletionRate > 0 ? vals.volumeM3 / depletionRate : Infinity,
+      };
+    });
   }, [parsed, marketPrices, stats]);
 
   const sortedSnapshot = useMemo(() => {
@@ -293,7 +288,6 @@ export default function OverviewTab({
                 const shipId      = resolveCharShip(cid);
                 const hasFit      = !!shipId;
                 const checked     = checkedCharIds.has(cid);
-                const summary     = shipId ? yieldSummary(ships, shipId) : '';
                 const shipProfile = shipId ? ships.find(s => s.id === shipId) : null;
                 const displayName = shipProfile?.name ?? '';
 
@@ -320,7 +314,6 @@ export default function OverviewTab({
                       {hasFit ? (
                         <span className="overview-char-fit">
                           {displayName}
-                          {summary && <span className="overview-char-yield"> · {summary}</span>}
                         </span>
                       ) : (
                         <span className="overview-char-nofit-hint">no fit selected</span>
@@ -422,17 +415,25 @@ export default function OverviewTab({
             <thead>
               <tr>
                 <SnapTh col="ore"           active={snapSort} dir={snapDir} onSort={handleSnapSort}>Ore</SnapTh>
-                <SnapTh col="timeSeconds"   active={snapSort} dir={snapDir} onSort={handleSnapSort} className="snap-col-isk">Time to Mine</SnapTh>
-                <SnapTh col="scanISK"       active={snapSort} dir={snapDir} onSort={handleSnapSort} className="snap-col-isk">Scan ISK</SnapTh>
-                <SnapTh col="jitaISK"       active={snapSort} dir={snapDir} onSort={handleSnapSort} className="snap-col-isk">Jita ISK</SnapTh>
-                <SnapTh col="compressedISK" active={snapSort} dir={snapDir} onSort={handleSnapSort} className="snap-col-isk">Compressed</SnapTh>
-                <SnapTh col="volumeM3"      active={snapSort} dir={snapDir} onSort={handleSnapSort} className="snap-col-isk">Volume</SnapTh>
+                <SnapTh col="iskPerM3"      active={snapSort} dir={snapDir} onSort={handleSnapSort} className="snap-col-isk" title="Jita sell price per m³ · falls back to in-game scan estimate">ISK/m³</SnapTh>
+                <SnapTh col="timeSeconds"   active={snapSort} dir={snapDir} onSort={handleSnapSort} className="snap-col-isk">Time</SnapTh>
+                <SnapTh col="scanISK"       active={snapSort} dir={snapDir} onSort={handleSnapSort} className="snap-col-isk">Scan</SnapTh>
+                <SnapTh col="jitaISK"       active={snapSort} dir={snapDir} onSort={handleSnapSort} className="snap-col-isk">Jita</SnapTh>
+                <SnapTh col="compressedISK" active={snapSort} dir={snapDir} onSort={handleSnapSort} className="snap-col-isk">Comp.</SnapTh>
+                <SnapTh col="volumeM3"      active={snapSort} dir={snapDir} onSort={handleSnapSort} className="snap-col-isk">Vol.</SnapTh>
               </tr>
             </thead>
             <tbody>
               {sortedSnapshot.map((row) => (
                 <tr key={row.name}>
                   <td className="snap-ore-name">{row.name}</td>
+                  <td className="snap-col-isk">
+                    {pricesLoading
+                      ? <span className="price-loading-cell">…</span>
+                      : row.iskPerM3 > 0
+                        ? <span className="price-jita">{Math.round(row.iskPerM3).toLocaleString()} ISK</span>
+                        : <span className="price-unknown">—</span>}
+                  </td>
                   <td className="snap-col-isk">
                     {stats
                       ? <span className="snap-time">{formatTime(row.timeSeconds)}</span>
@@ -475,17 +476,19 @@ export default function OverviewTab({
   );
 }
 
-function SnapTh({ col, active, dir, onSort, children, className }: {
+function SnapTh({ col, active, dir, onSort, children, className, title }: {
   col: SnapCol; active: SnapCol; dir: 'asc' | 'desc';
   onSort: (col: SnapCol) => void;
   children: React.ReactNode;
   className?: string;
+  title?: string;
 }) {
   const isActive = col === active;
   return (
     <th
       className={`sortable-th ${isActive ? 'sort-active' : ''} ${className ?? ''}`}
       onClick={() => onSort(col)}
+      title={title}
     >
       {children}
       <span className="sort-arrow">{isActive ? (dir === 'asc' ? ' ▲' : ' ▼') : ' ⇅'}</span>

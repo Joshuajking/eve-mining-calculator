@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import type { ShipProfile, FleetProfile, AsteroidRow, CharacterFit } from './types';
 import type { StoredAuth, StoredSkills } from './services/esi/types';
 import LeftPanel from './components/LeftPanel';
@@ -7,7 +7,7 @@ import EsiLogin from './components/EsiLogin';
 import EsiCallback from './components/EsiCallback';
 import { getOreTypeId } from './data/oreTypeIds';
 import { getCompressedTypeId } from './data/compressedOreIds';
-import { fetchJitaPrices } from './services/esi/market';
+import { fetchJitaPrices, purgeMissingFromCache } from './services/esi/market';
 import { fetchSkills, areSkillsStale } from './services/esi/api';
 import { isTokenExpired, refreshAccessToken } from './services/esi/auth';
 import { parseScan } from './utils/parseScan';
@@ -150,6 +150,9 @@ export default function App() {
   const [sessionFleet,     setSessionFleet]     = useState<FleetProfile | null>(null);
   const [marketPrices,     setMarketPrices]     = useState<Record<number, number>>({});
   const [pricesLoading,    setPricesLoading]    = useState(false);
+  const priceRetryRef = useRef<{ count: number; timer: ReturnType<typeof setTimeout> | null }>({
+    count: 0, timer: null,
+  });
 
   // Persist
   useEffect(() => { localStorage.setItem(KEY_SHIPS,  JSON.stringify(ships));  }, [ships]);
@@ -170,10 +173,10 @@ export default function App() {
   useEffect(() => { localStorage.setItem(KEY_CHAR_FITS,    JSON.stringify(charFits));         }, [charFits]);
   useEffect(() => { localStorage.setItem(KEY_CHAR_SEL_FIT, JSON.stringify(charSelectedFit));  }, [charSelectedFit]);
 
-  // Fetch Jita prices whenever the asteroid list changes
+  // Fetch Jita prices whenever the asteroid list changes; retry silently for missing (0-price) IDs
   useEffect(() => {
     if (asteroids.length === 0) return;
-    // Collect unique type IDs for all ore names present
+
     const typeIds = [...new Set(
       asteroids.flatMap((a) => [
         getOreTypeId(a.oreName),
@@ -181,11 +184,48 @@ export default function App() {
       ]).filter((id): id is number => id !== null)
     )];
     if (typeIds.length === 0) return;
+
+    // Reset retry state for new scan
+    if (priceRetryRef.current.timer !== null) clearTimeout(priceRetryRef.current.timer);
+    priceRetryRef.current = { count: 0, timer: null };
+
+    function scheduleRetry(missingIds: number[]): void {
+      const attempt = priceRetryRef.current.count;
+      if (attempt >= 5) return; // 3×5min + 2×20min exhausted
+      const delayMs = attempt < 3 ? 5 * 60 * 1000 : 20 * 60 * 1000;
+      priceRetryRef.current.timer = setTimeout(() => {
+        priceRetryRef.current.count += 1;
+        priceRetryRef.current.timer = null;
+        purgeMissingFromCache(missingIds);
+        fetchJitaPrices(missingIds)
+          .then((prices) => {
+            setMarketPrices((prev) => ({ ...prev, ...prices }));
+            const stillMissing = missingIds.filter((id) => prices[id] === 0);
+            if (stillMissing.length > 0) scheduleRetry(stillMissing);
+          })
+          .catch((err) => {
+            console.warn('Market price retry failed:', err);
+            scheduleRetry(missingIds); // retry again on network error
+          });
+      }, delayMs);
+    }
+
     setPricesLoading(true);
     fetchJitaPrices(typeIds)
-      .then((prices) => setMarketPrices(prices))
+      .then((prices) => {
+        setMarketPrices(prices);
+        const missingIds = typeIds.filter((id) => prices[id] === 0);
+        if (missingIds.length > 0) scheduleRetry(missingIds);
+      })
       .catch((err) => console.warn('Market price fetch failed:', err))
       .finally(() => setPricesLoading(false));
+
+    return () => {
+      if (priceRetryRef.current.timer !== null) {
+        clearTimeout(priceRetryRef.current.timer);
+        priceRetryRef.current.timer = null;
+      }
+    };
   }, [asteroids]);
 
   // ── Shared helper: refresh token if expired, then fetch skills ───────────────

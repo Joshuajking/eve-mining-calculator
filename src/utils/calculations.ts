@@ -25,22 +25,30 @@ interface ShipRates {
 }
 
 interface SkillMults {
-  turret: number; // e.g. 1.5625 for Mining V + Astrogeology V
-  drone:  number;
+  turret:        number; // e.g. 1.5625 for Mining V + Astrogeology V
+  drone:         number;
+  critChanceAdd: number; // flat percentage points added to ship.critChance (Mining Precision)
+  critBonusMult: number; // multiplier on ship.critBonusYield (Mining Exploitation)
 }
 
 function skillMultsFromSkills(skills: Record<number, number>): SkillMults {
-  const s = (id: number) => skills[id] ?? 0;
+  const s = (id: number) => (id > 0 ? skills[id] ?? 0 : 0);
   return {
-    turret: (1 + s(SKILL_IDS.Mining) * 0.05) * (1 + s(SKILL_IDS.Astrogeology) * 0.05),
-    drone:  (1 + s(SKILL_IDS.DroneInterfacing) * 0.10) * (1 + s(SKILL_IDS.MiningDroneOperation) * 0.05),
+    turret:        (1 + s(SKILL_IDS.Mining) * 0.05) * (1 + s(SKILL_IDS.Astrogeology) * 0.05),
+    drone:         (1 + s(SKILL_IDS.DroneInterfacing) * 0.10)
+                 * (1 + s(SKILL_IDS.MiningDroneOperation) * 0.05)
+                 * (1 + s(SKILL_IDS.MiningDroneSpecialization) * 0.02),
+    critChanceAdd: s(SKILL_IDS.MiningPrecision) * 10,
+    critBonusMult: 1 + s(SKILL_IDS.MiningExploitation) * 0.05,
   };
 }
 
 function shipRates(ship: ShipProfile, boost: FleetBoost, skillMults?: SkillMults): ShipRates {
-  const critFrac    = ship.critChance / 100;
-  const critBonus   = ship.critBonusYield / 100;
-  const critMult    = 1 + critFrac * critBonus;
+  const effectiveCritChance = ship.critChance + (skillMults?.critChanceAdd ?? 0);
+  const effectiveCritBonus  = ship.critBonusYield * (skillMults?.critBonusMult ?? 1);
+  const critFrac  = effectiveCritChance / 100;
+  const critBonus = effectiveCritBonus / 100;
+  const critMult  = 1 + critFrac * critBonus;
   const boostActive = boost.active;
 
   const yieldMult = boostActive ? (1 + boost.yieldBonus / 100) : 1;
@@ -135,8 +143,10 @@ export function computeFleetStats(
       const boosterMult = 1 + (charBoostersMap?.[entry.charId] ?? 0) / 100;
 
       charMults = {
-        turret: baseMults.turret * hullTurret * implantMult * boosterMult,
-        drone:  baseMults.drone  * hullDrone  * implantMult * boosterMult,
+        turret:        baseMults.turret * hullTurret * implantMult * boosterMult,
+        drone:         baseMults.drone  * hullDrone  * implantMult * boosterMult,
+        critChanceAdd: baseMults.critChanceAdd,
+        critBonusMult: baseMults.critBonusMult,
       };
     }
 

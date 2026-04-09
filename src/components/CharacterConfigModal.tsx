@@ -6,8 +6,10 @@ import {
 } from '../data/miningImplants';
 
 // Skills shown in the modal, grouped
-const LASER_SKILLS  = ['Mining', 'Astrogeology', 'MiningBarge', 'Exhumers', 'MiningUpgrades', 'IceHarvesting'] as const;
-const DRONE_SKILLS  = ['DroneInterfacing', 'MiningDroneOperation'] as const;
+const LASER_SKILLS  = ['Mining', 'Astrogeology', 'MiningBarge', 'Exhumers', 'MiningUpgrades', 'IceHarvesting', 'MiningFrigate', 'DeepCoreMining', 'MiningDestroyer'] as const;
+const DRONE_SKILLS  = ['DroneInterfacing', 'MiningDroneOperation', 'MiningDroneSpecialization'] as const;
+const CRIT_SKILLS   = ['MiningPrecision', 'MiningExploitation'] as const;
+const FLEET_SKILLS  = ['MiningForeman'] as const;
 type SkillKey = keyof typeof SKILL_IDS;
 
 interface Props {
@@ -144,6 +146,20 @@ export default function CharacterConfigModal({
           <div className="char-modal-section-label" style={{ marginTop: 10 }}>Drone Skills</div>
           <div className="skill-group">
             {DRONE_SKILLS.map((key) => (
+              <SkillRow key={key} name={key} level={s[SKILL_IDS[key]] ?? 0} />
+            ))}
+          </div>
+
+          <div className="char-modal-section-label" style={{ marginTop: 10 }}>Critical Mining Skills</div>
+          <div className="skill-group">
+            {CRIT_SKILLS.map((key) => (
+              <SkillRow key={key} name={key} level={s[SKILL_IDS[key]] ?? 0} />
+            ))}
+          </div>
+
+          <div className="char-modal-section-label" style={{ marginTop: 10 }}>Fleet Skills</div>
+          <div className="skill-group">
+            {FLEET_SKILLS.map((key) => (
               <SkillRow key={key} name={key} level={s[SKILL_IDS[key]] ?? 0} />
             ))}
           </div>
