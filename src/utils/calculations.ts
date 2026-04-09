@@ -1,6 +1,8 @@
 import type { ShipProfile, FleetProfile, FleetStats, FleetBoost, GroupStat, MiningResult, AsteroidRow } from '../types';
-import type { StoredSkills } from '../services/esi/types';
+import type { StoredSkills, StoredImplants } from '../services/esi/types';
 import { SKILL_IDS } from '../data/skillIds';
+import { getHullBonus } from '../data/shipHullBonuses';
+import { getImplantYieldMult } from '../data/miningImplants';
 
 // ── Per-ship yield & depletion ────────────────────────────────────────────────
 //
@@ -99,7 +101,8 @@ function shipRates(ship: ShipProfile, boost: FleetBoost, skillMults?: SkillMults
 export function computeFleetStats(
   fleet: FleetProfile,
   shipProfiles: ShipProfile[],
-  skillsMap?: Record<number, StoredSkills>
+  skillsMap?: Record<number, StoredSkills>,
+  implantsMap?: Record<number, StoredImplants>
 ): FleetStats {
   const profileMap = new Map(shipProfiles.map((s) => [s.id, s]));
   const boost = fleet.boost;
@@ -113,12 +116,27 @@ export function computeFleetStats(
     const ship = profileMap.get(entry.shipProfileId);
     if (!ship || entry.count <= 0) continue;
 
-    // Apply character skills if this entry is linked to a character
-    const charSkills = (entry.charId && skillsMap?.[entry.charId])
-      ? skillMultsFromSkills(skillsMap[entry.charId].skills)
-      : undefined;
+    // Apply character skills, hull bonuses, and implants if this entry is linked to a character
+    let charMults: SkillMults | undefined;
+    if (entry.charId && skillsMap?.[entry.charId]) {
+      const baseMults = skillMultsFromSkills(skillsMap[entry.charId].skills);
 
-    const rates = shipRates(ship, boost, charSkills);
+      // Hull bonus
+      const hullBonus   = ship.shipType ? getHullBonus(ship.shipType) : null;
+      const hullTurret  = hullBonus?.turretYieldMult ?? 1.0;
+      const hullDrone   = hullBonus?.droneYieldMult  ?? 1.0;
+
+      // Implant bonus
+      const implantIds  = implantsMap?.[entry.charId]?.implants ?? [];
+      const implantMult = getImplantYieldMult(implantIds);
+
+      charMults = {
+        turret: baseMults.turret * hullTurret * implantMult,
+        drone:  baseMults.drone  * hullDrone  * implantMult,
+      };
+    }
+
+    const rates = shipRates(ship, boost, charMults);
     const groupYield     = rates.yieldPerSec * entry.count;
     const groupDepletion = rates.depletionPerSec * entry.count;
     const cargoFull      = rates.yieldPerSec > 0 ? ship.cargoSize / rates.yieldPerSec : Infinity;
@@ -154,9 +172,10 @@ export function computeMiningResults(
   asteroids: AsteroidRow[],
   fleet: FleetProfile,
   shipProfiles: ShipProfile[],
-  skillsMap?: Record<number, StoredSkills>
+  skillsMap?: Record<number, StoredSkills>,
+  implantsMap?: Record<number, StoredImplants>
 ): MiningResult[] {
-  const stats = computeFleetStats(fleet, shipProfiles, skillsMap);
+  const stats = computeFleetStats(fleet, shipProfiles, skillsMap, implantsMap);
   const totalVolume = asteroids.reduce((s, a) => s + a.volumeM3, 0);
   const rate = stats.fleetDepletionPerSec;
 

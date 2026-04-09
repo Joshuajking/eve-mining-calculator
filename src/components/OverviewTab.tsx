@@ -1,6 +1,6 @@
-import { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import type { FleetProfile, ShipProfile, AsteroidRow, CharacterFit } from '../types';
-import type { StoredAuth } from '../services/esi/types';
+import type { StoredAuth, StoredSkills, StoredImplants } from '../services/esi/types';
 import { computeFleetStats, formatVolume, formatTime, formatISK } from '../utils/calculations';
 import { parseScan } from '../utils/parseScan';
 import { getOreTypeId } from '../data/oreTypeIds';
@@ -23,9 +23,12 @@ interface Props {
   // market prices for ore snapshot
   marketPrices:  Record<number, number>;
   pricesLoading: boolean;
+  skillsMap:     Record<number, StoredSkills>;
+  implantsMap:   Record<number, StoredImplants>;
 }
 
 type Mode = 'fleet' | 'characters';
+type SnapCol = 'ore' | 'timeSeconds' | 'scanISK' | 'jitaISK' | 'compressedISK';
 
 function yieldSummary(ships: ShipProfile[], shipProfileId: string): string {
   const p = ships.find((s) => s.id === shipProfileId);
@@ -43,9 +46,16 @@ export default function OverviewTab({
   characters, charFits, charSelectedFit,
   onSetSessionFleet,
   onParsed,
-  marketPrices, pricesLoading,
+  marketPrices, pricesLoading, skillsMap, implantsMap,
 }: Props) {
   const [mode, setMode] = useState<Mode>('fleet');
+  const [snapSort, setSnapSort] = useState<SnapCol>('jitaISK');
+  const [snapDir,  setSnapDir]  = useState<'asc' | 'desc'>('desc');
+
+  function handleSnapSort(col: SnapCol) {
+    if (snapSort === col) setSnapDir((d) => d === 'asc' ? 'desc' : 'asc');
+    else { setSnapSort(col); setSnapDir(col === 'ore' ? 'asc' : 'desc'); }
+  }
 
   // ── Scan state (scanText persisted across refreshes) ───────────────────────
   const [scanText,  setScanText]  = useState(() => localStorage.getItem('emc_scan_text') ?? '');
@@ -141,7 +151,7 @@ export default function OverviewTab({
   // ── Stats for display ───────────────────────────────────────────────────────
   const activeFleet = fleets.find((f) => f.id === activeFleetId) ?? null;
   const displayFleet = mode === 'fleet' ? activeFleet : ephemeralFleet;
-  const stats = displayFleet ? computeFleetStats(displayFleet, ships) : null;
+  const stats = displayFleet ? computeFleetStats(displayFleet, ships, skillsMap, implantsMap) : null;
   const shipCount = displayFleet?.entries.reduce((s, e) => s + e.count, 0) ?? 0;
 
   // ── Scan handlers ──────────────────────────────────────────────────────────
@@ -170,12 +180,13 @@ export default function OverviewTab({
   // Total ISK from the EVE scanner's own price column (in-game estimated value)
   const totalScanISK  = parsed?.reduce((s, r) => s + r.priceISK, 0) ?? 0;
 
-  // ── Ore snapshot: group by type, sum ISK columns, sort by profitability ──────
+  // ── Ore snapshot: group by type, sum ISK + time columns ─────────────────────
   const oreSnapshot = useMemo(() => {
     if (!parsed || parsed.length === 0) return [];
-    const map = new Map<string, { scanISK: number; jitaISK: number; compressedISK: number }>();
+    const depletionRate = stats?.fleetDepletionPerSec ?? 0;
+    const map = new Map<string, { scanISK: number; jitaISK: number; compressedISK: number; volumeM3: number }>();
     for (const a of parsed) {
-      const existing = map.get(a.oreName) ?? { scanISK: 0, jitaISK: 0, compressedISK: 0 };
+      const existing = map.get(a.oreName) ?? { scanISK: 0, jitaISK: 0, compressedISK: 0, volumeM3: 0 };
       const jitaId   = getOreTypeId(a.oreName);
       const jitaUnit = jitaId ? (marketPrices[jitaId] ?? 0) : 0;
       const cId      = getCompressedTypeId(a.oreName);
@@ -184,16 +195,25 @@ export default function OverviewTab({
         scanISK:       existing.scanISK + a.priceISK,
         jitaISK:       existing.jitaISK + jitaUnit * a.quantity,
         compressedISK: existing.compressedISK + Math.floor(a.quantity / COMPRESSION_RATIO) * cPrice,
+        volumeM3:      existing.volumeM3 + a.volumeM3,
       });
     }
-    return [...map.entries()]
-      .map(([name, vals]) => ({ name, ...vals }))
-      .sort((a, b) => {
-        const aVal = a.jitaISK || a.scanISK;
-        const bVal = b.jitaISK || b.scanISK;
-        return bVal - aVal;
-      });
-  }, [parsed, marketPrices]);
+    return [...map.entries()].map(([name, vals]) => ({
+      name,
+      ...vals,
+      timeSeconds: depletionRate > 0 ? vals.volumeM3 / depletionRate : Infinity,
+    }));
+  }, [parsed, marketPrices, stats]);
+
+  const sortedSnapshot = useMemo(() => {
+    const r = [...oreSnapshot];
+    const dir = snapDir === 'asc' ? 1 : -1;
+    r.sort((a, b) => {
+      if (snapSort === 'ore') return dir * a.name.localeCompare(b.name);
+      return dir * (a[snapSort] - b[snapSort]);
+    });
+    return r;
+  }, [oreSnapshot, snapSort, snapDir]);
 
   // ── Render ─────────────────────────────────────────────────────────────────
   return (
@@ -381,16 +401,22 @@ export default function OverviewTab({
           <table className="ore-snapshot-table">
             <thead>
               <tr>
-                <th>Ore</th>
-                <th className="snap-col-isk">Scan ISK</th>
-                <th className="snap-col-isk">Jita ISK</th>
-                <th className="snap-col-isk">Compressed</th>
+                <SnapTh col="ore"           active={snapSort} dir={snapDir} onSort={handleSnapSort}>Ore</SnapTh>
+                <SnapTh col="timeSeconds"   active={snapSort} dir={snapDir} onSort={handleSnapSort} className="snap-col-isk">Time to Mine</SnapTh>
+                <SnapTh col="scanISK"       active={snapSort} dir={snapDir} onSort={handleSnapSort} className="snap-col-isk">Scan ISK</SnapTh>
+                <SnapTh col="jitaISK"       active={snapSort} dir={snapDir} onSort={handleSnapSort} className="snap-col-isk">Jita ISK</SnapTh>
+                <SnapTh col="compressedISK" active={snapSort} dir={snapDir} onSort={handleSnapSort} className="snap-col-isk">Compressed</SnapTh>
               </tr>
             </thead>
             <tbody>
-              {oreSnapshot.map((row) => (
+              {sortedSnapshot.map((row) => (
                 <tr key={row.name}>
                   <td className="snap-ore-name">{row.name}</td>
+                  <td className="snap-col-isk">
+                    {stats
+                      ? <span className="snap-time">{formatTime(row.timeSeconds)}</span>
+                      : <span className="price-unknown">—</span>}
+                  </td>
                   <td className="snap-col-isk">
                     {row.scanISK > 0
                       ? <span className="price-scan">{formatISK(row.scanISK)}</span>
@@ -417,5 +443,23 @@ export default function OverviewTab({
         </div>
       )}
     </div>
+  );
+}
+
+function SnapTh({ col, active, dir, onSort, children, className }: {
+  col: SnapCol; active: SnapCol; dir: 'asc' | 'desc';
+  onSort: (col: SnapCol) => void;
+  children: React.ReactNode;
+  className?: string;
+}) {
+  const isActive = col === active;
+  return (
+    <th
+      className={`sortable-th ${isActive ? 'sort-active' : ''} ${className ?? ''}`}
+      onClick={() => onSort(col)}
+    >
+      {children}
+      <span className="sort-arrow">{isActive ? (dir === 'asc' ? ' ▲' : ' ▼') : ' ⇅'}</span>
+    </th>
   );
 }

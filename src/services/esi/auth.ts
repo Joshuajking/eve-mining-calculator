@@ -3,7 +3,7 @@ import type { EsiToken, StoredAuth } from './types';
 const AUTH_URL   = 'https://login.eveonline.com/v2/oauth/authorize';
 const TOKEN_URL  = 'https://login.eveonline.com/v2/oauth/token';
 const VERIFY_URL = 'https://login.eveonline.com/v2/oauth/verify';
-const SCOPES     = 'esi-skills.read_skills.v1';
+const SCOPES     = 'esi-skills.read_skills.v1 esi-clones.read_implants.v1';
 
 const CLIENT_ID    = import.meta.env.VITE_ESI_CLIENT_ID as string | undefined;
 const REDIRECT_URI = `${window.location.origin}/callback`;
@@ -106,6 +106,7 @@ export async function handleCallback(code: string, state: string): Promise<Store
     portraitUrl,
     accessToken:   token.access_token,
     expiresAt:     Date.now() + token.expires_in * 1000,
+    refreshToken:  token.refresh_token,
   };
 }
 

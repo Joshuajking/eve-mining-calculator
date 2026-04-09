@@ -3,6 +3,7 @@ import type { ShipProfile } from '../types';
 import type { StoredSkills } from '../services/esi/types';
 import { formatVolume } from '../utils/calculations';
 import ShipProfileForm from './ShipProfileForm';
+import { PencilIcon, TrashIcon } from './Icons';
 
 interface Props {
   ships: ShipProfile[];
@@ -49,21 +50,32 @@ export default function ShipProfileManager({ ships, esiSkills, onAdd, onEdit, on
 
   function shipSummary(s: ShipProfile): string {
     const parts: string[] = [];
-    if (s.turretsEnabled && s.turretsPerShip > 0) parts.push(`${s.turretsPerShip} turrets`);
-    if (s.dronesEnabled && s.droneCount > 0) parts.push(`${s.droneCount} drones`);
-    return parts.join(' + ') || 'No yield configured';
+    if (s.turretsEnabled && s.turretsPerShip > 0) {
+      const mod = s.turretModuleName ?? 'turret';
+      parts.push(`${s.turretsPerShip}× ${mod} (${s.yieldPerTurret.toFixed(0)} m³)`);
+    }
+    if (s.dronesEnabled && s.droneCount > 0) {
+      const mod = s.droneModuleName ?? 'drone';
+      parts.push(`${s.droneCount}× ${mod} (${s.yieldPerDrone.toFixed(0)} m³)`);
+    }
+    return parts.join(' · ') || 'No yield configured';
+  }
+
+  if (ships.length === 0) {
+    return (
+      <div className="char-no-login">
+        <p>No ship profiles yet.</p>
+        <button className="btn btn-eve" onClick={() => setMode('add')}>+ Add Ship</button>
+      </div>
+    );
   }
 
   return (
     <div>
       <div className="panel-header">
         <span className="section-count">{ships.length} ship{ships.length !== 1 ? 's' : ''}</span>
-        <button className="btn btn-primary btn-sm" onClick={() => setMode('add')}>+ Add Ship</button>
+        <button className="btn btn-eve btn-sm" onClick={() => setMode('add')}>+ Add Ship</button>
       </div>
-
-      {ships.length === 0 && (
-        <p className="empty-hint">No ship profiles yet. Add one to get started.</p>
-      )}
 
       <ul className="profile-list">
         {ships.map((s) => (
@@ -76,9 +88,14 @@ export default function ShipProfileManager({ ships, esiSkills, onAdd, onEdit, on
               </span>
             </div>
             <div className="profile-actions">
-              <button className="btn btn-sm btn-ghost" onClick={() => { setEditTarget(s); setMode('edit'); }}>Edit</button>
-              <button className="btn btn-sm btn-danger"
-                onClick={() => { if (confirm(`Delete ship profile "${s.name}"?`)) onDelete(s.id); }}>Del</button>
+              <button className="btn-icon btn-icon-edit" title="Edit ship profile"
+                onClick={() => { setEditTarget(s); setMode('edit'); }}>
+                <PencilIcon />
+              </button>
+              <button className="btn-icon btn-icon-del" title="Delete ship profile"
+                onClick={() => { if (confirm(`Delete ship profile "${s.name}"?`)) onDelete(s.id); }}>
+                <TrashIcon />
+              </button>
             </div>
           </li>
         ))}

@@ -37,9 +37,15 @@ export interface StoredAuth {
   portraitUrl: string;
   accessToken: string;
   expiresAt: number; // ms timestamp
+  refreshToken?: string;
 }
 
 export interface StoredSkills {
   skills: Record<number, number>; // skillId → active_skill_level
   fetchedAt: number;              // ms timestamp
+}
+
+export interface StoredImplants {
+  implants: number[];   // array of type IDs currently in clone
+  fetchedAt: number;    // ms timestamp
 }

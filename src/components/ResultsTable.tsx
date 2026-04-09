@@ -1,6 +1,6 @@
-import { useState, useMemo } from 'react';
+import React, { useState, useMemo } from 'react';
 import type { AsteroidRow, FleetProfile, ShipProfile } from '../types';
-import type { StoredSkills } from '../services/esi/types';
+import type { StoredSkills, StoredImplants } from '../services/esi/types';
 import { computeFleetStats, computeMiningResults, formatTime, formatVolume, formatISK } from '../utils/calculations';
 import { getOreTypeId } from '../data/oreTypeIds';
 import { getCompressedTypeId, COMPRESSION_RATIO } from '../data/compressedOreIds';
@@ -12,6 +12,7 @@ interface Props {
   marketPrices:  Record<number, number>;
   pricesLoading: boolean;
   skillsMap:     Record<number, StoredSkills>;
+  implantsMap:   Record<number, StoredImplants>;
 }
 
 /** Buy price per unit for a given ore row, or 0 if unknown / no orders. */
@@ -22,8 +23,18 @@ function getUnitPrice(oreName: string, marketPrices: Record<number, number>): nu
 }
 
 
-export default function ResultsTable({ asteroids, fleet, shipProfiles, marketPrices, pricesLoading, skillsMap }: Props) {
+type SortCol = 'index' | 'ore' | 'volume' | 'time' | 'pct' | 'iskPerM3' | 'fieldValue' | 'compressed';
+type SortDir = 'asc' | 'desc';
+
+export default function ResultsTable({ asteroids, fleet, shipProfiles, marketPrices, pricesLoading, skillsMap, implantsMap }: Props) {
   const [hiddenOres, setHiddenOres] = useState<Set<string>>(new Set());
+  const [sortCol, setSortCol] = useState<SortCol>('index');
+  const [sortDir, setSortDir] = useState<SortDir>('asc');
+
+  function handleSort(col: SortCol) {
+    if (sortCol === col) setSortDir((d) => d === 'asc' ? 'desc' : 'asc');
+    else { setSortCol(col); setSortDir(col === 'ore' ? 'asc' : 'desc'); }
+  }
 
   // Unique ore names in scan order (first occurrence)
   const oreTypes = useMemo(() => {
@@ -45,6 +56,52 @@ export default function ResultsTable({ asteroids, fleet, shipProfiles, marketPri
 
   const visibleAsteroids = hiddenOres.size === 0 ? asteroids : asteroids.filter((a) => !hiddenOres.has(a.oreName));
 
+  // Compute results unconditionally (empty when no fleet/asteroids) so hooks aren't conditional
+  const results = useMemo(
+    () => fleet && visibleAsteroids.length > 0
+      ? computeMiningResults(visibleAsteroids, fleet, shipProfiles, skillsMap, implantsMap)
+      : [],
+    [visibleAsteroids, fleet, shipProfiles, skillsMap, implantsMap]
+  );
+
+  const sortedResults = useMemo(() => {
+    if (results.length === 0) return results;
+    const r = [...results];
+    const dir = sortDir === 'asc' ? 1 : -1;
+    r.sort((a, b) => {
+      switch (sortCol) {
+        case 'index':    return dir * (results.indexOf(a) - results.indexOf(b));
+        case 'ore':      return dir * a.asteroid.oreName.localeCompare(b.asteroid.oreName);
+        case 'volume':   return dir * (a.asteroid.volumeM3 - b.asteroid.volumeM3);
+        case 'time':     return dir * (a.timeSeconds - b.timeSeconds);
+        case 'pct':      return dir * (a.percentOfField - b.percentOfField);
+        case 'iskPerM3': {
+          const aP = getUnitPrice(a.asteroid.oreName, marketPrices) > 0
+            ? (getUnitPrice(a.asteroid.oreName, marketPrices) * a.asteroid.quantity) / a.asteroid.volumeM3
+            : a.asteroid.priceISK / (a.asteroid.volumeM3 || 1);
+          const bP = getUnitPrice(b.asteroid.oreName, marketPrices) > 0
+            ? (getUnitPrice(b.asteroid.oreName, marketPrices) * b.asteroid.quantity) / b.asteroid.volumeM3
+            : b.asteroid.priceISK / (b.asteroid.volumeM3 || 1);
+          return dir * (aP - bP);
+        }
+        case 'fieldValue': {
+          const aJ = getUnitPrice(a.asteroid.oreName, marketPrices) * a.asteroid.quantity || a.asteroid.priceISK;
+          const bJ = getUnitPrice(b.asteroid.oreName, marketPrices) * b.asteroid.quantity || b.asteroid.priceISK;
+          return dir * (aJ - bJ);
+        }
+        case 'compressed': {
+          const aC = getCompressedTypeId(a.asteroid.oreName);
+          const bC = getCompressedTypeId(b.asteroid.oreName);
+          const aV = aC ? Math.floor(a.asteroid.quantity / COMPRESSION_RATIO) * (marketPrices[aC] ?? 0) : 0;
+          const bV = bC ? Math.floor(b.asteroid.quantity / COMPRESSION_RATIO) * (marketPrices[bC] ?? 0) : 0;
+          return dir * (aV - bV);
+        }
+        default: return 0;
+      }
+    });
+    return r;
+  }, [results, sortCol, sortDir, marketPrices]);
+
   if (!fleet) {
     return (
       <section className="panel results-panel">
@@ -63,8 +120,7 @@ export default function ResultsTable({ asteroids, fleet, shipProfiles, marketPri
     );
   }
 
-  const stats = computeFleetStats(fleet, shipProfiles, skillsMap);
-  const results = computeMiningResults(visibleAsteroids, fleet, shipProfiles, skillsMap);
+  const stats = computeFleetStats(fleet, shipProfiles, skillsMap, implantsMap);
   const totalVolume = visibleAsteroids.reduce((s, a) => s + a.volumeM3, 0);
   const totalTimeSec = results.reduce((s, r) => s + r.timeSeconds, 0);
 
@@ -146,8 +202,8 @@ export default function ResultsTable({ asteroids, fleet, shipProfiles, marketPri
       {oreTypes.length > 1 && (
         <div className="ore-filter-bar">
           <button
-            className={`ore-pill ${hiddenOres.size === 0 ? 'ore-pill-active' : ''}`}
-            onClick={() => setHiddenOres(new Set())}
+            className={`ore-pill ${hiddenOres.size === 0 ? 'ore-pill-active' : 'ore-pill-hidden'}`}
+            onClick={() => setHiddenOres(hiddenOres.size === 0 ? new Set(oreTypes) : new Set())}
           >
             All
           </button>
@@ -168,18 +224,18 @@ export default function ResultsTable({ asteroids, fleet, shipProfiles, marketPri
         <table className="results-table">
           <thead>
             <tr>
-              <th>#</th>
-              <th>Ore Type</th>
-              <th>Volume</th>
-              <th>Time to Mine</th>
-              <th>% of Field</th>
-              {showPriceCols && <th className="col-isk-header">ISK / m³</th>}
-              {showPriceCols && <th className="col-isk-header">Field Value</th>}
-              {showPriceCols && <th className="col-isk-header">Compressed</th>}
+              <SortTh col="index"     active={sortCol} dir={sortDir} onSort={handleSort}>#</SortTh>
+              <SortTh col="ore"       active={sortCol} dir={sortDir} onSort={handleSort}>Ore Type</SortTh>
+              <SortTh col="volume"    active={sortCol} dir={sortDir} onSort={handleSort}>Volume</SortTh>
+              <SortTh col="time"      active={sortCol} dir={sortDir} onSort={handleSort}>Time to Mine</SortTh>
+              <SortTh col="pct"       active={sortCol} dir={sortDir} onSort={handleSort}>% of Field</SortTh>
+              {showPriceCols && <SortTh col="iskPerM3"   active={sortCol} dir={sortDir} onSort={handleSort} className="col-isk-header">ISK / m³</SortTh>}
+              {showPriceCols && <SortTh col="fieldValue" active={sortCol} dir={sortDir} onSort={handleSort} className="col-isk-header">Field Value</SortTh>}
+              {showPriceCols && <SortTh col="compressed" active={sortCol} dir={sortDir} onSort={handleSort} className="col-isk-header">Compressed</SortTh>}
             </tr>
           </thead>
           <tbody>
-            {results.map((r, i) => {
+            {sortedResults.map((r, i) => {
               const jitaPrice  = getUnitPrice(r.asteroid.oreName, marketPrices);
               const scanPrice  = r.asteroid.priceISK;
               const cTypeId    = getCompressedTypeId(r.asteroid.oreName);
@@ -295,6 +351,24 @@ export default function ResultsTable({ asteroids, fleet, shipProfiles, marketPri
         }
       </div>
     </section>
+  );
+}
+
+function SortTh({ col, active, dir, onSort, children, className }: {
+  col: SortCol; active: SortCol; dir: SortDir;
+  onSort: (col: SortCol) => void;
+  children: React.ReactNode;
+  className?: string;
+}) {
+  const isActive = col === active;
+  return (
+    <th
+      className={`sortable-th ${isActive ? 'sort-active' : ''} ${className ?? ''}`}
+      onClick={() => onSort(col)}
+    >
+      {children}
+      <span className="sort-arrow">{isActive ? (dir === 'asc' ? ' ▲' : ' ▼') : ' ⇅'}</span>
+    </th>
   );
 }
 

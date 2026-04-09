@@ -4,6 +4,7 @@ import type { ShipProfile, FleetProfile, CharacterFit } from '../types';
 import { SKILL_IDS } from '../data/skillIds';
 import { startLogin } from '../services/esi/auth';
 import FitImporter from './FitImporter';
+import { BoltIcon, TrashIcon } from './Icons';
 
 // ── Default base form passed to FitImporter ───────────────────────────────────
 const BLANK_FORM: Omit<ShipProfile, 'id'> = {
@@ -80,7 +81,7 @@ export default function CharacterManager({
       .map(c => {
         const selId = charSelectedFit[c.characterId];
         const fit   = (charFits[c.characterId] ?? []).find(f => f.id === selId);
-        return fit ? { shipProfileId: fit.shipProfileId, count: 1 } : null;
+        return fit ? { shipProfileId: fit.shipProfileId, count: 1, charId: c.characterId } : null;
       })
       .filter((e): e is NonNullable<typeof e> => e !== null);
 
@@ -229,7 +230,9 @@ export default function CharacterManager({
                           className="char-fit-radio"
                         />
                         <div className="char-fit-info">
-                          <span className="char-fit-name">{fit.name}</span>
+                          <span className="char-fit-name">
+                            {ships.find(s => s.id === fit.shipProfileId)?.name ?? fit.name}
+                          </span>
                           {profile && (
                             <span className="char-fit-stats">{yieldSummary(profile)}</span>
                           )}
@@ -294,24 +297,21 @@ export default function CharacterManager({
 
             {/* Action buttons */}
             <div className="char-card-actions">
-              {!isActive ? (
-                <button
-                  className="btn btn-primary btn-sm char-set-active-btn"
-                  onClick={() => onSetActive(c.characterId)}
-                  title="Use this character's skills in the Ship Profiles tab EFT import"
-                >
-                  Set Active
-                </button>
-              ) : (
-                <span className="esi-active-badge" style={{ padding: '2px 6px' }}>active</span>
-              )}
               <button
-                className="btn btn-danger btn-sm"
+                className={`btn-icon btn-icon-bolt ${isActive ? 'btn-icon-bolt-active' : 'btn-icon-bolt-inactive'}`}
+                onClick={() => { if (!isActive) onSetActive(c.characterId); }}
+                title={isActive ? 'Active character (skills used for EFT import)' : 'Set as active character'}
+              >
+                <BoltIcon size={14} />
+              </button>
+              <button
+                className="btn-icon btn-icon-del"
+                title={`Remove ${c.characterName} and all their saved fits`}
                 onClick={() => {
                   if (confirm(`Remove "${c.characterName}" and all their saved fits?`)) onLogout(c.characterId);
                 }}
               >
-                Remove
+                <TrashIcon />
               </button>
             </div>
           </div>

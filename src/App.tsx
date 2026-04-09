@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import type { ShipProfile, FleetProfile, AsteroidRow, CharacterFit } from './types';
-import type { StoredAuth, StoredSkills } from './services/esi/types';
+import type { StoredAuth, StoredSkills, StoredImplants } from './services/esi/types';
 import LeftPanel from './components/LeftPanel';
 import ResultsTable from './components/ResultsTable';
 import EsiLogin from './components/EsiLogin';
@@ -8,6 +8,8 @@ import EsiCallback from './components/EsiCallback';
 import { getOreTypeId } from './data/oreTypeIds';
 import { getCompressedTypeId } from './data/compressedOreIds';
 import { fetchJitaPrices } from './services/esi/market';
+import { fetchSkills, fetchImplants, areSkillsStale, areImplantsStale } from './services/esi/api';
+import { isTokenExpired } from './services/esi/auth';
 import { parseScan } from './utils/parseScan';
 import './styles/app.css';
 
@@ -21,6 +23,7 @@ const KEY_ACTIVE_CHAR   = 'emc_esi_active_char_id';      // number (as string)
 const KEY_CHAR_ASSIGN   = 'emc_char_assignments';        // Record<charId, shipProfileId>
 const KEY_CHAR_FITS     = 'emc_char_fits';               // Record<charId, CharacterFit[]>
 const KEY_CHAR_SEL_FIT  = 'emc_char_selected_fit';       // Record<charId, fitId>
+const KEY_IMPLANTS      = 'emc_esi_implants_map';         // Record<charId, StoredImplants>
 
 // ── Migration from v1 flat FleetProfile format ────────────────────────────────
 function migrateV1(): { ships: ShipProfile[]; fleets: FleetProfile[] } | null {
@@ -104,8 +107,9 @@ function initState() {
   const charAssignments = loadJSON<Record<number, string>>(KEY_CHAR_ASSIGN, {});
   const charFits        = loadJSON<Record<number, CharacterFit[]>>(KEY_CHAR_FITS, {});
   const charSelectedFit = loadJSON<Record<number, string>>(KEY_CHAR_SEL_FIT, {});
+  const implantsMap     = loadJSON<Record<number, StoredImplants>>(KEY_IMPLANTS, {});
 
-  return { ships, fleets, activeId, characters, skillsMap, activeCharId, charAssignments, charFits, charSelectedFit };
+  return { ships, fleets, activeId, characters, skillsMap, activeCharId, charAssignments, charFits, charSelectedFit, implantsMap };
 }
 
 // ── App ───────────────────────────────────────────────────────────────────────
@@ -130,6 +134,7 @@ export default function App() {
   const [charAssignments,  setCharAssignments]  = useState<Record<number, string>>(init.charAssignments);
   const [charFits,         setCharFits]         = useState<Record<number, CharacterFit[]>>(init.charFits);
   const [charSelectedFit,  setCharSelectedFit]  = useState<Record<number, string>>(init.charSelectedFit);
+  const [implantsMap,      setImplantsMap]      = useState<Record<number, StoredImplants>>(init.implantsMap);
   const [sessionFleet,     setSessionFleet]     = useState<FleetProfile | null>(null);
   const [marketPrices,     setMarketPrices]     = useState<Record<number, number>>({});
   const [pricesLoading,    setPricesLoading]    = useState(false);
@@ -143,6 +148,7 @@ export default function App() {
   }, [activeId]);
   useEffect(() => { localStorage.setItem(KEY_CHARACTERS, JSON.stringify(characters)); }, [characters]);
   useEffect(() => { localStorage.setItem(KEY_SKILLS, JSON.stringify(skillsMap)); }, [skillsMap]);
+  useEffect(() => { localStorage.setItem(KEY_IMPLANTS, JSON.stringify(implantsMap)); }, [implantsMap]);
   useEffect(() => {
     if (activeCharId) localStorage.setItem(KEY_ACTIVE_CHAR, String(activeCharId));
     else localStorage.removeItem(KEY_ACTIVE_CHAR);
@@ -169,6 +175,28 @@ export default function App() {
       .finally(() => setPricesLoading(false));
   }, [asteroids]);
 
+  // Background skill + implant refresh every hour (refresh data if >6h stale)
+  useEffect(() => {
+    const interval = setInterval(() => {
+      for (const char of characters) {
+        if (isTokenExpired(char)) continue; // skip — token stale
+        const skills = skillsMap[char.characterId];
+        if (!skills || areSkillsStale(skills)) {
+          fetchSkills(char.characterId, char.accessToken)
+            .then((s) => setSkillsMap((prev) => ({ ...prev, [char.characterId]: s })))
+            .catch(() => {});
+        }
+        const imp = implantsMap[char.characterId];
+        if (!imp || areImplantsStale(imp)) {
+          fetchImplants(char.characterId, char.accessToken)
+            .then((i) => setImplantsMap((prev) => ({ ...prev, [char.characterId]: i })))
+            .catch(() => {});
+        }
+      }
+    }, 60 * 60 * 1000); // check every hour
+    return () => clearInterval(interval);
+  }, [characters, skillsMap, implantsMap]);
+
   // Ship CRUD
   function addShip(s: ShipProfile)  { setShips((p) => [...p, s]); }
   function editShip(s: ShipProfile) { setShips((p) => p.map((x) => (x.id === s.id ? s : x))); }
@@ -181,11 +209,9 @@ export default function App() {
   function addFleet(f: FleetProfile)  { setFleets((p) => [...p, f]); setActiveId(f.id); }
   function editFleet(f: FleetProfile) { setFleets((p) => p.map((x) => (x.id === f.id ? f : x))); }
   function deleteFleet(id: string) {
-    setFleets((p) => {
-      const remaining = p.filter((x) => x.id !== id);
-      if (activeId === id) setActiveId(remaining[0]?.id ?? null);
-      return remaining;
-    });
+    const remaining = fleets.filter((x) => x.id !== id);
+    setFleets(remaining);
+    if (activeId === id) setActiveId(remaining[0]?.id ?? null);
   }
 
   // ESI handlers
@@ -198,6 +224,10 @@ export default function App() {
     });
     setSkillsMap((prev) => ({ ...prev, [auth.characterId]: skills }));
     setActiveCharId(auth.characterId);
+    // Fetch implants non-blocking — silently ignore if scope not granted
+    fetchImplants(auth.characterId, auth.accessToken)
+      .then((imp) => setImplantsMap((prev) => ({ ...prev, [auth.characterId]: imp })))
+      .catch(() => {});
   }
 
   function handleLogoutChar(charId: number) {
@@ -207,6 +237,7 @@ export default function App() {
       return remaining;
     });
     setSkillsMap((prev)       => { const m = { ...prev }; delete m[charId]; return m; });
+    setImplantsMap((prev)     => { const m = { ...prev }; delete m[charId]; return m; });
     setCharAssignments((prev) => { const m = { ...prev }; delete m[charId]; return m; });
     setCharFits((prev)        => { const m = { ...prev }; delete m[charId]; return m; });
     setCharSelectedFit((prev) => { const m = { ...prev }; delete m[charId]; return m; });
@@ -281,6 +312,7 @@ export default function App() {
             esiSkills={activeSkills}
             characters={characters}
             skillsMap={skillsMap}
+            implantsMap={implantsMap}
             activeCharId={activeCharId}
             charAssignments={charAssignments}
             onSelectFleet={setActiveId}
@@ -313,6 +345,7 @@ export default function App() {
             marketPrices={marketPrices}
             pricesLoading={pricesLoading}
             skillsMap={skillsMap}
+            implantsMap={implantsMap}
           />
         </div>
       </main>

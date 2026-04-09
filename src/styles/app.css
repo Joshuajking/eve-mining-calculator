@@ -71,15 +71,16 @@ html, body, #root {
 
 .app-main {
   display: grid;
-  grid-template-columns: 380px 1fr;
+  grid-template-columns: minmax(320px, 420px) 1fr;
   gap: 16px;
   padding: 16px;
   flex: 1;
   min-height: 0;
+  min-width: 0;
 }
 
-.left-col { display: flex; flex-direction: column; gap: 16px; }
-.right-col { display: flex; flex-direction: column; }
+.left-col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.right-col { display: flex; flex-direction: column; min-width: 0; }
 
 /* ── Panels ──────────────────────────────────────────── */
 .panel {
@@ -419,6 +420,15 @@ html, body, #root {
   white-space: nowrap;
 }
 
+.sortable-th {
+  cursor: pointer;
+  user-select: none;
+}
+.sortable-th:hover { color: var(--text-primary); }
+.sort-active { color: var(--text-accent) !important; }
+.sort-arrow { font-size: 9px; opacity: 0.5; margin-left: 2px; }
+.sort-active .sort-arrow { opacity: 1; }
+
 .results-table td {
   padding: 7px 10px;
   border-bottom: 1px solid var(--border);
@@ -502,7 +512,7 @@ html, body, #root {
 }
 
 /* ── Tabs ────────────────────────────────────────────── */
-.left-panel { display: flex; flex-direction: column; padding: 0; overflow: hidden; }
+.left-panel { display: flex; flex-direction: column; padding: 0; overflow: hidden; min-width: 0; width: 100%; }
 
 .tab-bar {
   display: flex;
@@ -515,8 +525,8 @@ html, body, #root {
 .tab-bar::-webkit-scrollbar { display: none; } /* Chrome/Safari */
 
 .tab-btn {
-  flex: 1 0 auto;             /* grow but never shrink below content width */
-  min-width: max-content;
+  flex: 1 1 0;
+  min-width: 0;
   background: transparent;
   border: none;
   border-bottom: 2px solid transparent;
@@ -825,16 +835,22 @@ input[type="checkbox"]:checked + .toggle-switch::after {
   color: var(--text-secondary);
 }
 
+.snap-time { color: var(--text-accent); font-family: var(--font-mono); }
+
 .snap-ore-name {
   color: var(--text-primary);
   font-weight: 500;
-  white-space: nowrap;
+  white-space: normal;
+  word-break: break-word;
+  min-width: 80px;
 }
 
 .snap-col-isk {
   text-align: right;
   font-family: var(--font-mono);
   white-space: nowrap;
+  font-size: 10px;
+  padding-left: 8px;
 }
 
 /* ── Ore filter pills ────────────────────────────────── */
@@ -1724,20 +1740,26 @@ input[type="checkbox"]:checked + .toggle-switch::after {
 }
 
 /* ── Responsive ──────────────────────────────────────── */
+@media (max-width: 1100px) {
+  .app-main { grid-template-columns: minmax(280px, 360px) 1fr; }
+}
+
 @media (max-width: 900px) {
   .app-main { grid-template-columns: 1fr; }
-  .left-panel { min-width: 0; }
+  .left-panel { min-width: 0; width: 100%; }
+  .results-panel { min-width: 0; }
 }
 
 @media (max-width: 600px) {
+  .app-main { padding: 8px; gap: 8px; }
   .app-header { padding: 10px 14px; gap: 8px; }
   .header-sub { display: none; }
   .app-title { font-size: 16px; }
   .esi-active-char { padding: 4px 8px; }
   .character-name { max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .esi-dropdown { right: -8px; }
-  /* Hide count badges when panel is too narrow for 3 tabs */
   .tab-count { display: none; }
-  /* Tighten tab padding so 3 labels fit in 280px */
-  .tab-btn { padding: 10px 8px 8px; letter-spacing: 0.03em; }
+  .tab-btn { padding: 10px 6px 8px; font-size: 10px; letter-spacing: 0.02em; }
+  .fleet-stats-bar { gap: 6px; }
+  .stat-chip { padding: 6px 10px; }
 }

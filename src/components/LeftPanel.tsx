@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { ShipProfile, FleetProfile, CharacterFit, AsteroidRow } from '../types';
-import type { StoredAuth, StoredSkills } from '../services/esi/types';
+import type { StoredAuth, StoredSkills, StoredImplants } from '../services/esi/types';
 import ShipProfileManager from './ShipProfileManager';
 import FleetManager from './FleetManager';
 import CharacterManager from './CharacterManager';
@@ -14,6 +14,7 @@ interface Props {
   esiSkills:          StoredSkills | null;
   characters:         StoredAuth[];
   skillsMap:          Record<number, StoredSkills>;
+  implantsMap:        Record<number, StoredImplants>;
   activeCharId:       number | null;
   charAssignments:    Record<number, string>;
   charFits:           Record<number, CharacterFit[]>;
@@ -46,24 +47,34 @@ interface Props {
 
 type Tab = 'overview' | 'ships' | 'fleets' | 'characters';
 
+const VALID_TABS: Tab[] = ['overview', 'characters', 'ships', 'fleets'];
+
 export default function LeftPanel(props: Props) {
-  const [tab, setTab] = useState<Tab>('overview');
+  const [tab, setTab] = useState<Tab>(() => {
+    const saved = localStorage.getItem('emc_active_tab');
+    return (VALID_TABS.includes(saved as Tab) ? saved : 'overview') as Tab;
+  });
+
+  function handleSetTab(t: Tab) {
+    setTab(t);
+    localStorage.setItem('emc_active_tab', t);
+  }
 
   return (
     <section className="panel left-panel">
       <div className="tab-bar">
-        <button className={`tab-btn ${tab === 'overview'    ? 'active' : ''}`} onClick={() => setTab('overview')}>
+        <button className={`tab-btn ${tab === 'overview'    ? 'active' : ''}`} onClick={() => handleSetTab('overview')}>
           Overview
         </button>
-        <button className={`tab-btn ${tab === 'characters'  ? 'active' : ''}`} onClick={() => setTab('characters')}>
+        <button className={`tab-btn ${tab === 'characters'  ? 'active' : ''}`} onClick={() => handleSetTab('characters')}>
           Characters
           <span className="tab-count">{props.characters.length}</span>
         </button>
-        <button className={`tab-btn ${tab === 'ships'       ? 'active' : ''}`} onClick={() => setTab('ships')}>
+        <button className={`tab-btn ${tab === 'ships'       ? 'active' : ''}`} onClick={() => handleSetTab('ships')}>
           Ships
           <span className="tab-count">{props.ships.length}</span>
         </button>
-        <button className={`tab-btn ${tab === 'fleets'      ? 'active' : ''}`} onClick={() => setTab('fleets')}>
+        <button className={`tab-btn ${tab === 'fleets'      ? 'active' : ''}`} onClick={() => handleSetTab('fleets')}>
           Fleets
           <span className="tab-count">{props.fleets.length}</span>
         </button>
@@ -83,6 +94,8 @@ export default function LeftPanel(props: Props) {
             onParsed={props.onParsed}
             marketPrices={props.marketPrices}
             pricesLoading={props.pricesLoading}
+            skillsMap={props.skillsMap}
+            implantsMap={props.implantsMap}
           />
         )}
 
