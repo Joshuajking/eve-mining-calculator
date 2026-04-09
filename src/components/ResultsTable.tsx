@@ -57,13 +57,20 @@ export default function ResultsTable({ asteroids, fleet, shipProfiles, marketPri
 
   const visibleAsteroids = hiddenOres.size === 0 ? asteroids : asteroids.filter((a) => !hiddenOres.has(a.oreName));
 
-  // Compute results unconditionally (empty when no fleet/asteroids) so hooks aren't conditional
-  const results = useMemo(
-    () => fleet && visibleAsteroids.length > 0
-      ? computeMiningResults(visibleAsteroids, fleet, shipProfiles, skillsMap, charImplants, charBoosters)
-      : [],
-    [visibleAsteroids, fleet, shipProfiles, skillsMap, charImplants, charBoosters]
-  );
+  // Always build result rows — fleet adds timeSeconds, otherwise Infinity
+  const results = useMemo(() => {
+    if (visibleAsteroids.length === 0) return [];
+    if (fleet) {
+      return computeMiningResults(visibleAsteroids, fleet, shipProfiles, skillsMap, charImplants, charBoosters);
+    }
+    // No fleet: still compute % of field so sorting/display works
+    const totalVol = visibleAsteroids.reduce((s, a) => s + a.volumeM3, 0);
+    return visibleAsteroids.map((a) => ({
+      asteroid: a,
+      timeSeconds: Infinity,
+      percentOfField: totalVol > 0 ? (a.volumeM3 / totalVol) * 100 : 0,
+    }));
+  }, [visibleAsteroids, fleet, shipProfiles, skillsMap, charImplants, charBoosters]);
 
   const sortedResults = useMemo(() => {
     if (results.length === 0) return results;
@@ -103,15 +110,6 @@ export default function ResultsTable({ asteroids, fleet, shipProfiles, marketPri
     return r;
   }, [results, sortCol, sortDir, marketPrices]);
 
-  if (!fleet) {
-    return (
-      <section className="panel results-panel">
-        <h2>Results</h2>
-        <p className="empty-hint">Select or create a fleet to see mining times.</p>
-      </section>
-    );
-  }
-
   if (asteroids.length === 0) {
     return (
       <section className="panel results-panel">
@@ -121,9 +119,9 @@ export default function ResultsTable({ asteroids, fleet, shipProfiles, marketPri
     );
   }
 
-  const stats = computeFleetStats(fleet, shipProfiles, skillsMap, charImplants, charBoosters);
+  const stats = fleet ? computeFleetStats(fleet, shipProfiles, skillsMap, charImplants, charBoosters) : null;
   const totalVolume = visibleAsteroids.reduce((s, a) => s + a.volumeM3, 0);
-  const totalTimeSec = results.reduce((s, r) => s + r.timeSeconds, 0);
+  const totalTimeSec = fleet ? results.reduce((s, r) => s + r.timeSeconds, 0) : 0;
 
   // Jita sell prices (gold) — from Fuzzwork
   const hasJitaPrices  = asteroids.some((a) => getUnitPrice(a.oreName, marketPrices) > 0);
@@ -155,40 +153,45 @@ export default function ResultsTable({ asteroids, fleet, shipProfiles, marketPri
   }, 0);
 
   // Per-miner ISK share
-  const totalMiners = fleet.entries.reduce((s, e) => s + e.count, 0);
+  const totalMiners = fleet ? fleet.entries.reduce((s, e) => s + e.count, 0) : 0;
   const iskPerMiner = totalMiners > 0 && combinedISK > 0 ? combinedISK / totalMiners : 0;
 
   return (
     <section className="panel results-panel">
       <div className="panel-header">
         <h2>Results</h2>
-        <span className="results-fleet-label">
-          Fleet: <strong>{fleet.name}</strong>
-          {stats.boosted && <span className="boost-badge">⚡ Boosted</span>}
-        </span>
+        {fleet
+          ? <span className="results-fleet-label">
+              Fleet: <strong>{fleet.name}</strong>
+              {stats?.boosted && <span className="boost-badge">⚡ Boosted</span>}
+            </span>
+          : <span className="results-no-fleet-hint">Select a fleet for mining times</span>
+        }
       </div>
 
-      {/* Fleet stats bar */}
-      <div className="fleet-stats-bar">
-        <StatChip label="Fleet yield/sec" value={`${stats.fleetYieldPerSec.toFixed(1)} m³/s`} />
-        <StatChip label="Fleet yield/min" value={`${Math.round(stats.fleetYieldPerSec * 60).toLocaleString()} m³`} />
-        <StatChip label="Cargo full (fastest)" value={formatTime(stats.cargoFullTimeSec)} />
-        <StatChip label="Total field time" value={formatTime(totalTimeSec)} highlight />
-        {pricesLoading && <StatChip label="Field value (Jita)" value="fetching…" />}
-        {!pricesLoading && totalJitaISK > 0 && (
-          <StatChip label="Field value (Jita)" value={formatISK(totalJitaISK)} gold />
-        )}
-        {!pricesLoading && totalCompressedISK > 0 && (
-          <StatChip label="Compressed (Jita)" value={formatISK(totalCompressedISK)} gold />
-        )}
-        {pricesLoading && <StatChip label="ISK / miner" value="fetching…" />}
-        {!pricesLoading && iskPerMiner > 0 && (
-          <StatChip label={`ISK / miner (${totalMiners})`} value={formatISK(iskPerMiner)} />
-        )}
-      </div>
+      {/* Fleet stats bar — only when a fleet is active */}
+      {fleet && stats && (
+        <div className="fleet-stats-bar">
+          <StatChip label="Fleet yield/sec" value={`${stats.fleetYieldPerSec.toFixed(1)} m³/s`} />
+          <StatChip label="Fleet yield/min" value={`${Math.round(stats.fleetYieldPerSec * 60).toLocaleString()} m³`} />
+          <StatChip label="Cargo full (fastest)" value={formatTime(stats.cargoFullTimeSec)} />
+          <StatChip label="Total field time" value={formatTime(totalTimeSec)} highlight />
+          {pricesLoading && <StatChip label="Field value (Jita)" value="fetching…" />}
+          {!pricesLoading && totalJitaISK > 0 && (
+            <StatChip label="Field value (Jita)" value={formatISK(totalJitaISK)} gold />
+          )}
+          {!pricesLoading && totalCompressedISK > 0 && (
+            <StatChip label="Compressed (Jita)" value={formatISK(totalCompressedISK)} gold />
+          )}
+          {pricesLoading && <StatChip label="ISK / miner" value="fetching…" />}
+          {!pricesLoading && iskPerMiner > 0 && (
+            <StatChip label={`ISK / miner (${totalMiners})`} value={formatISK(iskPerMiner)} />
+          )}
+        </div>
+      )}
 
       {/* Per-group breakdown */}
-      {stats.groupStats.length > 1 && (
+      {stats && stats.groupStats.length > 1 && (
         <div className="group-chips">
           {stats.groupStats.map((g) => (
             <div key={g.shipProfileId} className="group-chip">
@@ -228,7 +231,7 @@ export default function ResultsTable({ asteroids, fleet, shipProfiles, marketPri
               <SortTh col="index"     active={sortCol} dir={sortDir} onSort={handleSort}>#</SortTh>
               <SortTh col="ore"       active={sortCol} dir={sortDir} onSort={handleSort}>Ore Type</SortTh>
               <SortTh col="volume"    active={sortCol} dir={sortDir} onSort={handleSort}>Volume</SortTh>
-              <SortTh col="time"      active={sortCol} dir={sortDir} onSort={handleSort}>Time to Mine</SortTh>
+              {fleet && <SortTh col="time" active={sortCol} dir={sortDir} onSort={handleSort}>Time to Mine</SortTh>}
               <SortTh col="pct"       active={sortCol} dir={sortDir} onSort={handleSort}>% of Field</SortTh>
               {showPriceCols && <SortTh col="iskPerM3"   active={sortCol} dir={sortDir} onSort={handleSort} className="col-isk-header">ISK / m³</SortTh>}
               {showPriceCols && <SortTh col="fieldValue" active={sortCol} dir={sortDir} onSort={handleSort} className="col-isk-header">Field Value</SortTh>}
@@ -257,7 +260,7 @@ export default function ResultsTable({ asteroids, fleet, shipProfiles, marketPri
                   <td className="col-num">{i + 1}</td>
                   <td className="col-ore">{r.asteroid.oreName}</td>
                   <td className="col-vol">{formatVolume(r.asteroid.volumeM3)}</td>
-                  <td className="col-time">{formatTime(r.timeSeconds)}</td>
+                  {fleet && <td className="col-time">{formatTime(r.timeSeconds)}</td>}
                   <td className="col-pct">
                     <div className="pct-bar-wrap">
                       <div className="pct-bar" style={{ width: `${r.percentOfField.toFixed(1)}%` }} />
@@ -307,7 +310,7 @@ export default function ResultsTable({ asteroids, fleet, shipProfiles, marketPri
               <td></td>
               <td>TOTAL ({visibleAsteroids.length}{hiddenOres.size > 0 ? ` of ${asteroids.length}` : ''} asteroids)</td>
               <td>{formatVolume(totalVolume)}</td>
-              <td className="total-time">{formatTime(totalTimeSec)}</td>
+              {fleet && <td className="total-time">{formatTime(totalTimeSec)}</td>}
               <td>100%</td>
               {showPriceCols && (
                 <td className="col-isk total-isk">
