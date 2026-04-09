@@ -192,9 +192,11 @@ export default function App() {
   // Returns an error string on failure, or null on success.
   async function refreshAndFetchSkills(char: StoredAuth): Promise<string | null> {
     let auth = char;
+    const expired = isTokenExpired(auth);
+    console.log(`[ESI] refreshAndFetchSkills — char: ${char.characterName}, expired: ${expired}, hasRefreshToken: ${!!auth.refreshToken}`);
 
     // If the token is expired, try to use the refresh token
-    if (isTokenExpired(auth)) {
+    if (expired) {
       if (!auth.refreshToken) {
         // No refresh token — this session was created before offline_access scope
         // was added. User must re-login to get a refresh token.
@@ -394,7 +396,9 @@ export default function App() {
             onSetCharImplants={handleSetCharImplants}
             onSetBooster={handleSetBooster}
             onRefreshAllSkills={async () => {
-              await Promise.all(characters.map((c) => refreshAndFetchSkills(c)));
+              const results = await Promise.all(characters.map((c) => refreshAndFetchSkills(c)));
+              const errors  = results.filter((r): r is string => r !== null);
+              if (errors.length > 0) throw new Error(errors.join('\n'));
             }}
           />
         </div>

@@ -22,7 +22,19 @@ export async function fetchSkills(
     skills[s.skill_id] = s.active_skill_level;
   }
 
-  return { skills, fetchedAt: Date.now() };
+  const result = { skills, fetchedAt: Date.now() };
+  console.log('[ESI] fetchSkills success — total skills:', data.skills.length,
+    '| mining relevant:', {
+      Mining:               skills[3386]  ?? 'n/a',
+      Astrogeology:         skills[3410]  ?? 'n/a',
+      MiningUpgrades:       skills[22578] ?? 'n/a',
+      DroneInterfacing:     skills[3442]  ?? 'n/a',
+      MiningDroneOperation: skills[3438]  ?? 'n/a',
+      IceHarvesting:        skills[16281] ?? 'n/a',
+      Exhumers:             skills[22551] ?? 'n/a',
+      MiningBarge:          skills[17940] ?? 'n/a',
+    });
+  return result;
 }
 
 export async function fetchImplants(

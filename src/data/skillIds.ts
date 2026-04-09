@@ -2,12 +2,12 @@
 // Source: Eve Online Static Data Export
 
 export const SKILL_IDS = {
-  Mining:               3331,  // +5% ore yield per level (lasers & strip miners)
+  Mining:               3386,  // +5% ore yield per level (lasers & strip miners)
   Astrogeology:         3410,  // +5% strip miner yield per level
-  MiningUpgrades:       3433,  // +2% mining upgrade module effectiveness per level
+  MiningUpgrades:       22578, // 5% reduction in CPU penalty of mining upgrade modules per level
   DroneInterfacing:     3442,  // +10% drone damage & yield per level
   MiningDroneOperation: 3438,  // +5% mining drone yield per level
-  IceHarvesting:        3384,  // +5% ice harvester yield per level
+  IceHarvesting:        16281, // 5% reduction in ice harvester cycle time per level
   Exhumers:             22551, // Hulk/Skiff/Mackinaw ship skill (hull bonus)
   MiningBarge:          17940, // Retriever/Covetor/Procurer ship skill (hull bonus)
 } as const;
