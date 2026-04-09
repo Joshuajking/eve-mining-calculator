@@ -1,13 +1,25 @@
 import type { AsteroidRow, FleetProfile, ShipProfile } from '../types';
-import { computeFleetStats, computeMiningResults, formatTime, formatVolume } from '../utils/calculations';
+import { computeFleetStats, computeMiningResults, formatTime, formatVolume, formatISK } from '../utils/calculations';
+import { getOreTypeId } from '../data/oreTypeIds';
+import { getCompressedTypeId, COMPRESSION_RATIO } from '../data/compressedOreIds';
 
 interface Props {
-  asteroids: AsteroidRow[];
-  fleet: FleetProfile | null;
-  shipProfiles: ShipProfile[];
+  asteroids:     AsteroidRow[];
+  fleet:         FleetProfile | null;
+  shipProfiles:  ShipProfile[];
+  marketPrices:  Record<number, number>;
+  pricesLoading: boolean;
 }
 
-export default function ResultsTable({ asteroids, fleet, shipProfiles }: Props) {
+/** Buy price per unit for a given ore row, or 0 if unknown / no orders. */
+function getUnitPrice(oreName: string, marketPrices: Record<number, number>): number {
+  const typeId = getOreTypeId(oreName);
+  if (typeId === null) return 0;
+  return marketPrices[typeId] ?? 0;
+}
+
+
+export default function ResultsTable({ asteroids, fleet, shipProfiles, marketPrices, pricesLoading }: Props) {
   if (!fleet) {
     return (
       <section className="panel results-panel">
@@ -31,6 +43,39 @@ export default function ResultsTable({ asteroids, fleet, shipProfiles }: Props) 
   const totalVolume = asteroids.reduce((s, a) => s + a.volumeM3, 0);
   const totalTimeSec = results.reduce((s, r) => s + r.timeSeconds, 0);
 
+  // Jita sell prices (gold) — from Fuzzwork
+  const hasJitaPrices  = asteroids.some((a) => getUnitPrice(a.oreName, marketPrices) > 0);
+  // Scan prices (green) — EVE's own in-game estimate embedded in the scan text
+  const hasScanPrices  = asteroids.some((a) => a.priceISK > 0);
+  const showPriceCols  = pricesLoading || hasJitaPrices || hasScanPrices;
+
+  // Jita-only total (gold) — for the stat chip
+  const totalJitaISK = asteroids.reduce((s, a) => {
+    const jita = getUnitPrice(a.oreName, marketPrices);
+    return s + jita * a.quantity;
+  }, 0);
+
+  // Scan fallback total (green) — only rows where Jita has no price
+  const totalScanISK = asteroids.reduce((s, a) => {
+    const jita = getUnitPrice(a.oreName, marketPrices);
+    return s + (jita === 0 ? a.priceISK : 0);
+  }, 0);
+
+  // Avg ISK/m³ across the whole field (combined prices / total volume)
+  const combinedISK = totalJitaISK + totalScanISK;
+  const avgIskPerM3 = totalVolume > 0 && combinedISK > 0 ? combinedISK / totalVolume : 0;
+
+  // Compressed value totals (Jita sell only, 100:1 ratio)
+  const totalCompressedISK = asteroids.reduce((s, a) => {
+    const cId = getCompressedTypeId(a.oreName);
+    const price = cId !== null ? (marketPrices[cId] ?? 0) : 0;
+    return s + Math.floor(a.quantity / COMPRESSION_RATIO) * price;
+  }, 0);
+
+  // Per-miner ISK share
+  const totalMiners = fleet.entries.reduce((s, e) => s + e.count, 0);
+  const iskPerMiner = totalMiners > 0 && combinedISK > 0 ? combinedISK / totalMiners : 0;
+
   return (
     <section className="panel results-panel">
       <div className="panel-header">
@@ -47,6 +92,17 @@ export default function ResultsTable({ asteroids, fleet, shipProfiles }: Props) 
         <StatChip label="Fleet yield/min" value={`${Math.round(stats.fleetYieldPerSec * 60).toLocaleString()} m³`} />
         <StatChip label="Cargo full (fastest)" value={formatTime(stats.cargoFullTimeSec)} />
         <StatChip label="Total field time" value={formatTime(totalTimeSec)} highlight />
+        {pricesLoading && <StatChip label="Field value (Jita)" value="fetching…" />}
+        {!pricesLoading && totalJitaISK > 0 && (
+          <StatChip label="Field value (Jita)" value={formatISK(totalJitaISK)} gold />
+        )}
+        {!pricesLoading && totalCompressedISK > 0 && (
+          <StatChip label="Compressed (Jita)" value={formatISK(totalCompressedISK)} gold />
+        )}
+        {pricesLoading && <StatChip label="ISK / miner" value="fetching…" />}
+        {!pricesLoading && iskPerMiner > 0 && (
+          <StatChip label={`ISK / miner (${totalMiners})`} value={formatISK(iskPerMiner)} />
+        )}
       </div>
 
       {/* Per-group breakdown */}
@@ -71,23 +127,77 @@ export default function ResultsTable({ asteroids, fleet, shipProfiles }: Props) 
               <th>Volume</th>
               <th>Time to Mine</th>
               <th>% of Field</th>
+              {showPriceCols && <th className="col-isk-header">ISK / m³</th>}
+              {showPriceCols && <th className="col-isk-header">Field Value</th>}
+              {showPriceCols && <th className="col-isk-header">Compressed</th>}
             </tr>
           </thead>
           <tbody>
-            {results.map((r, i) => (
-              <tr key={r.asteroid.id}>
-                <td className="col-num">{i + 1}</td>
-                <td className="col-ore">{r.asteroid.oreName}</td>
-                <td className="col-vol">{formatVolume(r.asteroid.volumeM3)}</td>
-                <td className="col-time">{formatTime(r.timeSeconds)}</td>
-                <td className="col-pct">
-                  <div className="pct-bar-wrap">
-                    <div className="pct-bar" style={{ width: `${r.percentOfField.toFixed(1)}%` }} />
-                    <span>{r.percentOfField.toFixed(1)}%</span>
-                  </div>
-                </td>
-              </tr>
-            ))}
+            {results.map((r, i) => {
+              const jitaPrice  = getUnitPrice(r.asteroid.oreName, marketPrices);
+              const scanPrice  = r.asteroid.priceISK;
+              const cTypeId    = getCompressedTypeId(r.asteroid.oreName);
+              const cPrice     = cTypeId !== null ? (marketPrices[cTypeId] ?? 0) : 0;
+              const cUnits     = Math.floor(r.asteroid.quantity / COMPRESSION_RATIO);
+              const cTotal     = cUnits * cPrice;
+
+              // Per-unit prices for ISK/m³ display
+              const jitaPerM3  = jitaPrice > 0 && r.asteroid.volumeM3 > 0
+                ? (jitaPrice * r.asteroid.quantity) / r.asteroid.volumeM3 : 0;
+              const scanTotal  = scanPrice;  // priceISK is already the asteroid total from EVE
+              const scanPerM3  = scanTotal > 0 && r.asteroid.volumeM3 > 0
+                ? scanTotal / r.asteroid.volumeM3 : 0;
+              const jitaTotal  = jitaPrice * r.asteroid.quantity;
+
+              return (
+                <tr key={r.asteroid.id}>
+                  <td className="col-num">{i + 1}</td>
+                  <td className="col-ore">{r.asteroid.oreName}</td>
+                  <td className="col-vol">{formatVolume(r.asteroid.volumeM3)}</td>
+                  <td className="col-time">{formatTime(r.timeSeconds)}</td>
+                  <td className="col-pct">
+                    <div className="pct-bar-wrap">
+                      <div className="pct-bar" style={{ width: `${r.percentOfField.toFixed(1)}%` }} />
+                      <span>{r.percentOfField.toFixed(1)}%</span>
+                    </div>
+                  </td>
+                  {showPriceCols && (
+                    <td className="col-isk">
+                      {pricesLoading
+                        ? <span className="price-loading-cell">…</span>
+                        : jitaPrice > 0
+                          ? <span className="price-jita" title={`${jitaPrice.toLocaleString(undefined, { maximumFractionDigits: 0 })} ISK/unit · Jita sell`}>{formatISK(jitaPerM3)}/m³</span>
+                          : scanPerM3 > 0
+                            ? <span className="price-scan" title="In-game estimated price">{formatISK(scanPerM3)}/m³</span>
+                            : <span className="price-unknown">—</span>
+                      }
+                    </td>
+                  )}
+                  {showPriceCols && (
+                    <td className="col-isk col-isk-total">
+                      {pricesLoading
+                        ? <span className="price-loading-cell">…</span>
+                        : jitaTotal > 0
+                          ? <span className="price-jita">{formatISK(jitaTotal)}</span>
+                          : scanTotal > 0
+                            ? <span className="price-scan">{formatISK(scanTotal)}</span>
+                            : <span className="price-unknown">—</span>
+                      }
+                    </td>
+                  )}
+                  {showPriceCols && (
+                    <td className="col-isk col-isk-total">
+                      {pricesLoading
+                        ? <span className="price-loading-cell">…</span>
+                        : cTotal > 0
+                          ? <span className="price-jita">{formatISK(cTotal)}</span>
+                          : <span className="price-unknown">?</span>
+                      }
+                    </td>
+                  )}
+                </tr>
+              );
+            })}
           </tbody>
           <tfoot>
             <tr className="total-row">
@@ -96,17 +206,55 @@ export default function ResultsTable({ asteroids, fleet, shipProfiles }: Props) 
               <td>{formatVolume(totalVolume)}</td>
               <td className="total-time">{formatTime(totalTimeSec)}</td>
               <td>100%</td>
+              {showPriceCols && (
+                <td className="col-isk total-isk">
+                  {!pricesLoading && avgIskPerM3 > 0 &&
+                    <span className="price-total">{formatISK(avgIskPerM3)}/m³</span>
+                  }
+                </td>
+              )}
+              {showPriceCols && (
+                <td className="col-isk-total total-isk">
+                  {pricesLoading
+                    ? <span className="price-loading-cell">…</span>
+                    : (totalJitaISK + totalScanISK) > 0
+                      ? <span className="price-total">{formatISK(totalJitaISK + totalScanISK)}</span>
+                      : '—'
+                  }
+                </td>
+              )}
+              {showPriceCols && (
+                <td className="col-isk-total total-isk">
+                  {pricesLoading
+                    ? <span className="price-loading-cell">…</span>
+                    : totalCompressedISK > 0
+                      ? <span className="price-jita">{formatISK(totalCompressedISK)}</span>
+                      : '—'
+                  }
+                </td>
+              )}
             </tr>
           </tfoot>
         </table>
+      </div>
+
+      {/* Price source attribution */}
+      <div className="price-attribution">
+        {pricesLoading
+          ? <span className="price-loading">⟳ Fetching Jita prices…</span>
+          : <>
+              {hasJitaPrices && <span className="price-source"><span className="price-jita">■</span> Jita IV-4 sell · refreshes hourly</span>}
+              {hasScanPrices && <span className="price-source" style={{ marginLeft: hasJitaPrices ? 10 : 0 }}><span className="price-scan">■</span> In-game estimate (scan)</span>}
+            </>
+        }
       </div>
     </section>
   );
 }
 
-function StatChip({ label, value, highlight }: { label: string; value: string; highlight?: boolean }) {
+function StatChip({ label, value, highlight, gold }: { label: string; value: string; highlight?: boolean; gold?: boolean }) {
   return (
-    <div className={`stat-chip ${highlight ? 'stat-chip-highlight' : ''}`}>
+    <div className={`stat-chip ${highlight ? 'stat-chip-highlight' : ''} ${gold ? 'stat-chip-gold' : ''}`}>
       <span className="stat-label">{label}</span>
       <span className="stat-value">{value}</span>
     </div>

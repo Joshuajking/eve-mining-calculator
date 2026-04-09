@@ -1,0 +1,7 @@
+services:
+  eve-mining-calculator:
+    build: .
+    container_name: eve-mining-calculator
+    ports:
+      - "5173:80"
+    restart: always

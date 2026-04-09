@@ -151,3 +151,10 @@ export function formatTime(seconds: number): string {
 export function formatVolume(m3: number): string {
   return m3.toLocaleString('en-US', { maximumFractionDigits: 0 }) + ' m³';
 }
+
+export function formatISK(isk: number): string {
+  if (isk === 0) return '—';
+  if (isk >= 1_000_000_000) return `${(isk / 1_000_000_000).toFixed(2)} B ISK`;
+  if (isk >= 1_000_000)     return `${(isk / 1_000_000).toFixed(1)} M ISK`;
+  return `${Math.round(isk).toLocaleString()} ISK`;
+}

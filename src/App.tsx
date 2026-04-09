@@ -2,10 +2,13 @@ import { useState, useEffect } from 'react';
 import type { ShipProfile, FleetProfile, AsteroidRow, CharacterFit } from './types';
 import type { StoredAuth, StoredSkills } from './services/esi/types';
 import LeftPanel from './components/LeftPanel';
-import ScanInput from './components/ScanInput';
 import ResultsTable from './components/ResultsTable';
 import EsiLogin from './components/EsiLogin';
 import EsiCallback from './components/EsiCallback';
+import { getOreTypeId } from './data/oreTypeIds';
+import { getCompressedTypeId } from './data/compressedOreIds';
+import { fetchJitaPrices } from './services/esi/market';
+import { parseScan } from './utils/parseScan';
 import './styles/app.css';
 
 // ── localStorage keys ─────────────────────────────────────────────────────────
@@ -112,7 +115,13 @@ export default function App() {
   const [ships,     setShips]     = useState<ShipProfile[]>(init.ships);
   const [fleets,    setFleets]    = useState<FleetProfile[]>(init.fleets);
   const [activeId,  setActiveId]  = useState<string | null>(init.activeId);
-  const [asteroids, setAsteroids] = useState<AsteroidRow[]>([]);
+  const [asteroids, setAsteroids] = useState<AsteroidRow[]>(() => {
+    // Restore last scan from localStorage on first load so prices fetch immediately
+    const saved = localStorage.getItem('emc_scan_text');
+    if (!saved) return [];
+    try { const rows = parseScan(saved); return rows.length > 0 ? rows : []; }
+    catch { return []; }
+  });
 
   // Multi-character ESI state
   const [characters,    setCharacters]    = useState<StoredAuth[]>(init.characters);
@@ -121,6 +130,9 @@ export default function App() {
   const [charAssignments,  setCharAssignments]  = useState<Record<number, string>>(init.charAssignments);
   const [charFits,         setCharFits]         = useState<Record<number, CharacterFit[]>>(init.charFits);
   const [charSelectedFit,  setCharSelectedFit]  = useState<Record<number, string>>(init.charSelectedFit);
+  const [sessionFleet,     setSessionFleet]     = useState<FleetProfile | null>(null);
+  const [marketPrices,     setMarketPrices]     = useState<Record<number, number>>({});
+  const [pricesLoading,    setPricesLoading]    = useState(false);
 
   // Persist
   useEffect(() => { localStorage.setItem(KEY_SHIPS,  JSON.stringify(ships));  }, [ships]);
@@ -138,6 +150,24 @@ export default function App() {
   useEffect(() => { localStorage.setItem(KEY_CHAR_ASSIGN,  JSON.stringify(charAssignments));  }, [charAssignments]);
   useEffect(() => { localStorage.setItem(KEY_CHAR_FITS,    JSON.stringify(charFits));         }, [charFits]);
   useEffect(() => { localStorage.setItem(KEY_CHAR_SEL_FIT, JSON.stringify(charSelectedFit));  }, [charSelectedFit]);
+
+  // Fetch Jita prices whenever the asteroid list changes
+  useEffect(() => {
+    if (asteroids.length === 0) return;
+    // Collect unique type IDs for all ore names present
+    const typeIds = [...new Set(
+      asteroids.flatMap((a) => [
+        getOreTypeId(a.oreName),
+        getCompressedTypeId(a.oreName),
+      ]).filter((id): id is number => id !== null)
+    )];
+    if (typeIds.length === 0) return;
+    setPricesLoading(true);
+    fetchJitaPrices(typeIds)
+      .then((prices) => setMarketPrices(prices))
+      .catch((err) => console.warn('Market price fetch failed:', err))
+      .finally(() => setPricesLoading(false));
+  }, [asteroids]);
 
   // Ship CRUD
   function addShip(s: ShipProfile)  { setShips((p) => [...p, s]); }
@@ -216,6 +246,7 @@ export default function App() {
   }
 
   const activeFleet    = fleets.find((f) => f.id === activeId) ?? null;
+  const displayFleet   = sessionFleet ?? activeFleet;
   const activeSkills   = activeCharId ? (skillsMap[activeCharId] ?? null) : null;
 
   if (window.location.pathname === '/callback') {
@@ -268,11 +299,18 @@ export default function App() {
             onRemoveCharFit={handleRemoveCharFit}
             onSelectCharFit={handleSelectCharFit}
             onAddFleetFromChar={addFleet}
+            onSetSessionFleet={setSessionFleet}
+            onParsed={setAsteroids}
           />
-          <ScanInput onParsed={setAsteroids} />
         </div>
         <div className="right-col">
-          <ResultsTable asteroids={asteroids} fleet={activeFleet} shipProfiles={ships} />
+          <ResultsTable
+            asteroids={asteroids}
+            fleet={displayFleet}
+            shipProfiles={ships}
+            marketPrices={marketPrices}
+            pricesLoading={pricesLoading}
+          />
         </div>
       </main>
     </div>

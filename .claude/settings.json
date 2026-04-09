@@ -1,0 +1,15 @@
+{
+  "hooks": {
+    "Stop": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "docker inspect -f '{{.State.Running}}' eve-mining-calculator 2>/dev/null | grep -q true && exit 0 || echo '{\"message\": \"Container is not running — rebuild with: docker compose up -d --build\"}'"
+          }
+        ]
+      }
+    ]
+  }
+}
