@@ -224,10 +224,14 @@ export default function App() {
     }
   }
 
-  // On mount: immediately re-fetch skills for all characters so data is fresh
+  // On mount: refresh skills only if missing or older than 30 minutes
+  const STALE_MS = 30 * 60 * 1000;
   useEffect(() => {
     for (const char of characters) {
-      refreshAndFetchSkills(char);
+      const cached = skillsMap[char.characterId];
+      if (!cached || Date.now() - cached.fetchedAt > STALE_MS) {
+        refreshAndFetchSkills(char);
+      }
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
