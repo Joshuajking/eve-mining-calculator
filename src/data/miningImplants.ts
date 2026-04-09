@@ -1,68 +1,87 @@
 /**
- * Mining yield implants by EVE type ID.
+ * Mining-relevant implants by EVE type ID.
  *
- * Ore yield implants:
- *   yieldMult = multiplier applied directly to turret + drone yield
- *
- * Ice harvesting implants (Yeti):
- *   Reduce cycle time → stored as equivalent yield multiplier = 1/(1 - pct)
- *   e.g. -5% cycle ≈ ×1.0526 yield per hour
+ * Yield multipliers:
+ *   Ore / ice implants  → multiplier applied to harvest yield
+ *   Ice 'Yeti' series   → cycle time reduction stored as 1/(1−pct), e.g. −5% → ×1.0526
+ *   Foreman Mindlinks   → boost Mining Foreman Burst (fleet-level effect, not per-miner yield);
+ *                         stored as 1.0 so they don't alter individual yield calculations
+ *                         but are tracked so the booster pilot's fit is visible in the UI.
  */
 export const MINING_IMPLANTS: Record<number, number> = {
-  // Slot 7 — Michi's Excavation Augmentor
-  20700: 1.05,    // Michi's Excavation Augmentor (+5% ore yield)
+  // ── Slot 07 ──────────────────────────────────────────────────────────────
+  // Michi's Excavation Augmentor (COSMOS) — +5% ore yield
+  20700: 1.05,
 
-  // Slot 10 — Inherent Implants 'Highwall' Mining (ore yield)
-  27102: 1.01,    // Highwall MX-1001 (+1% ore yield)
-  22534: 1.03,    // Highwall MX-1003 (+3% ore yield)
-  22535: 1.05,    // Highwall MX-1005 (+5% ore yield)
+  // ── Slot 10 • Ore Yield ───────────────────────────────────────────────
+  // Inherent Implants 'Highwall' Mining MX series
+  27102: 1.01,   // MX-1001  +1%
+  22534: 1.03,   // MX-1003  +3%
+  22535: 1.05,   // MX-1005  +5%
 
-  // Slot 10 — Inherent Implants 'Yeti' Ice Harvesting (cycle time → effective yield)
-  27103: 1 / 0.99,   // Yeti IH-1001 (−1% cycle ≈ +1.01% effective yield)
-  22570: 1 / 0.97,   // Yeti IH-1003 (−3% cycle ≈ +3.09% effective yield)
-  22571: 1 / 0.95,   // Yeti IH-1005 (−5% cycle ≈ +5.26% effective yield)
+  // ── Slot 10 • Ice Harvesting ──────────────────────────────────────────
+  // Inherent Implants 'Yeti' Ice Harvesting IH series (cycle time → effective yield)
+  27103: 1 / 0.99,  // IH-1001  −1% cycle ≈ +1.01% effective yield
+  22570: 1 / 0.97,  // IH-1003  −3% cycle ≈ +3.09% effective yield
+  22571: 1 / 0.95,  // IH-1005  −5% cycle ≈ +5.26% effective yield
+
+  // ── Slot 10 • Foreman Mindlinks ───────────────────────────────────────
+  // These boost Mining Foreman Burst strength/duration (fleet-level, not per-miner).
+  // Stored as 1.0 — tracked for the booster pilot's fit but excluded from yield math.
+  22559: 1.0,   // Mining Foreman Mindlink   (+25% burst strength & duration)
+  43775: 1.0,   // ORE Mining Director Mindlink (+25% Mining Foreman + Shield Command)
 };
 
 // ── Slot membership ──────────────────────────────────────────────────────────
-/** Implants that occupy implant slot 7 */
-export const SLOT7_IDS  = [20700] as const;
 
-/** Implants that occupy implant slot 10 — ore yield sub-group */
-export const SLOT10_ORE_IDS  = [27102, 22534, 22535] as const;
+/** All implants that occupy slot 7. */
+export const SLOT7_IDS = [20700] as const;
 
-/** Implants that occupy implant slot 10 — ice harvesting sub-group */
-export const SLOT10_ICE_IDS  = [27103, 22570, 22571] as const;
+/** All implants that occupy slot 10 (ore, ice, and foreman). */
+export const SLOT10_IDS = [
+  27102, 22534, 22535,   // Highwall MX  — ore yield
+  27103, 22570, 22571,   // Yeti IH      — ice harvesting
+  22559, 43775,          // Mindlinks    — foreman burst
+] as const;
 
-// ── Display names ────────────────────────────────────────────────────────────
-/** Full descriptive name for each implant (used in pill buttons). */
+// ── Display names (pill buttons) ─────────────────────────────────────────────
+
+/** Full name shown in the implant selector pills. */
 export const MINING_IMPLANT_NAMES: Record<number, string> = {
   // Slot 7
-  20700: "Michi's • Ore +5%",
+  20700: "Michi's +5% ore",
 
   // Slot 10 — ore
-  27102: 'Highwall MX-1001 • Ore +1%',
-  22534: 'Highwall MX-1003 • Ore +3%',
-  22535: 'Highwall MX-1005 • Ore +5%',
+  27102: 'Highwall MX-1001  +1% ore',
+  22534: 'Highwall MX-1003  +3% ore',
+  22535: 'Highwall MX-1005  +5% ore',
 
   // Slot 10 — ice
-  27103: 'Yeti IH-1001 • Ice −1% cyc',
-  22570: 'Yeti IH-1003 • Ice −3% cyc',
-  22571: 'Yeti IH-1005 • Ice −5% cyc',
+  27103: 'Yeti IH-1001  −1% ice cycle',
+  22570: 'Yeti IH-1003  −3% ice cycle',
+  22571: 'Yeti IH-1005  −5% ice cycle',
+
+  // Slot 10 — foreman
+  22559: 'Mining Foreman Mindlink',
+  43775: 'ORE Mining Director Mindlink',
 };
 
-/** Short badge name shown on the character card when implant is active. */
+/** Short name shown on the character card badge. */
 export const MINING_IMPLANT_BADGE: Record<number, string> = {
   20700: "Michi's +5%",
   27102: 'MX-1001 +1%',
   22534: 'MX-1003 +3%',
   22535: 'MX-1005 +5%',
-  27103: 'IH-1001 −1%cyc',
-  22570: 'IH-1003 −3%cyc',
-  22571: 'IH-1005 −5%cyc',
+  27103: 'Yeti IH-1001',
+  22570: 'Yeti IH-1003',
+  22571: 'Yeti IH-1005',
+  22559: 'Foreman Link',
+  43775: 'ORE Dir. Link',
 };
 
 /**
  * Returns the combined yield multiplier from the given implant type IDs.
+ * Implants with a 1.0 multiplier (e.g. Mindlinks) are neutral and don't change the result.
  * Implants multiply together (not additive).
  */
 export function getImplantYieldMult(implantTypeIds: number[]): number {

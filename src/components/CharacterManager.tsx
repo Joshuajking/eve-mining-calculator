@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { StoredAuth, StoredSkills } from '../services/esi/types';
 import type { ShipProfile, FleetProfile, CharacterFit } from '../types';
 import { SKILL_IDS } from '../data/skillIds';
-import { MINING_IMPLANT_BADGE, SLOT7_IDS, SLOT10_ORE_IDS, SLOT10_ICE_IDS } from '../data/miningImplants';
+import { MINING_IMPLANT_BADGE, SLOT7_IDS, SLOT10_IDS } from '../data/miningImplants';
 import { startLogin } from '../services/esi/auth';
 import FitImporter from './FitImporter';
 import CharacterConfigModal from './CharacterConfigModal';
@@ -199,7 +199,7 @@ export default function CharacterManager({
 
         // Config badges shown on card
         const activeImplants = charImplants[c.characterId] ?? [];
-        const ALL_IMPLANT_IDS = [...SLOT7_IDS, ...SLOT10_ORE_IDS, ...SLOT10_ICE_IDS];
+        const ALL_IMPLANT_IDS = [...SLOT7_IDS, ...SLOT10_IDS];
         const activeImplantIds = ALL_IMPLANT_IDS.filter(id => activeImplants.includes(id));
         const boosterPct     = charBoosters[c.characterId] ?? 0;
 

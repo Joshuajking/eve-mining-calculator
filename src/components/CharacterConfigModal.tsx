@@ -1,7 +1,7 @@
 import type { StoredAuth, StoredSkills } from '../services/esi/types';
 import { SKILL_IDS, SKILL_DISPLAY, SKILL_BONUS_PER_LEVEL } from '../data/skillIds';
 import {
-  SLOT7_IDS, SLOT10_ORE_IDS, SLOT10_ICE_IDS,
+  SLOT7_IDS, SLOT10_IDS,
   MINING_IMPLANTS, MINING_IMPLANT_NAMES,
 } from '../data/miningImplants';
 
@@ -49,16 +49,15 @@ function SkillRow({ name, level }: { name: string; level: number }) {
   );
 }
 
-// ── Implant group row ─────────────────────────────────────────────────────────
+// ── Implant group ─────────────────────────────────────────────────────────────
 interface ImplantGroupProps {
   label:    string;
   ids:      readonly number[];
-  selected: number;   // 0 = none
+  selected: number;   // 0 = none selected
   implants: number[];
   onSetImplants: (imp: number[]) => void;
 }
 function ImplantGroup({ label, ids, selected, implants, onSetImplants }: ImplantGroupProps) {
-  /** Toggle a slot — remove any existing slot member, add new one (or clear). */
   function pick(typeId: number) {
     const without = implants.filter(id => !(ids as readonly number[]).includes(id));
     onSetImplants(typeId === 0 ? without : [...without, typeId]);
@@ -79,7 +78,9 @@ function ImplantGroup({ label, ids, selected, implants, onSetImplants }: Implant
             key={typeId}
             className={`implant-pill ${selected === typeId ? 'implant-pill-on' : 'implant-pill-off'}`}
             onClick={() => pick(typeId)}
-            title={`×${MINING_IMPLANTS[typeId].toFixed(4)} yield`}
+            title={MINING_IMPLANTS[typeId] !== 1.0
+              ? `×${MINING_IMPLANTS[typeId].toFixed(4)} yield`
+              : 'Boosts Mining Foreman Burst (fleet effect)'}
           >
             {MINING_IMPLANT_NAMES[typeId]}
           </button>
@@ -90,17 +91,14 @@ function ImplantGroup({ label, ids, selected, implants, onSetImplants }: Implant
 }
 
 export default function CharacterConfigModal({
-  character, skills, implants, boosterPct,
-  onClose, onSetImplants, onSetBooster,
+  character, skills, implants,
+  onClose, onSetImplants,
 }: Props) {
   const s = skills?.skills ?? {};
 
-  // Current selection per slot
-  const slot7     = SLOT7_IDS.find(id => implants.includes(id))         ?? 0;
-  const slot10Ore = SLOT10_ORE_IDS.find(id => implants.includes(id))    ?? 0;
-  const slot10Ice = SLOT10_ICE_IDS.find(id => implants.includes(id))    ?? 0;
+  const slot7    = SLOT7_IDS.find(id => implants.includes(id))  ?? 0;
+  const slot10   = SLOT10_IDS.find(id => implants.includes(id)) ?? 0;
 
-  // Close on backdrop click
   function handleBackdrop(e: React.MouseEvent) {
     if (e.target === e.currentTarget) onClose();
   }
@@ -154,44 +152,19 @@ export default function CharacterConfigModal({
           <div className="char-modal-section-label" style={{ marginTop: 14 }}>Implants</div>
 
           <ImplantGroup
-            label="Slot 07 • Ore Yield"
+            label="Slot 07"
             ids={SLOT7_IDS}
             selected={slot7}
             implants={implants}
             onSetImplants={onSetImplants}
           />
           <ImplantGroup
-            label="Slot 10 • Ore Yield"
-            ids={SLOT10_ORE_IDS}
-            selected={slot10Ore}
+            label="Slot 10"
+            ids={SLOT10_IDS}
+            selected={slot10}
             implants={implants}
             onSetImplants={onSetImplants}
           />
-          <ImplantGroup
-            label="Slot 10 • Ice Harvesting"
-            ids={SLOT10_ICE_IDS}
-            selected={slot10Ice}
-            implants={implants}
-            onSetImplants={onSetImplants}
-          />
-
-          {/* ── Drug Booster ────────────────────────────────────── */}
-          <div className="char-modal-section-label" style={{ marginTop: 14 }}>Drug Booster</div>
-          <div className="char-booster-row">
-            <div className="num-input-row char-booster-input">
-              <button type="button" className="step-btn"
-                onClick={() => onSetBooster(Math.max(0, boosterPct - 1))}>−</button>
-              <input
-                type="number"
-                value={boosterPct}
-                min={0} max={25} step={1}
-                onChange={(e) => onSetBooster(Math.max(0, parseFloat(e.target.value) || 0))}
-              />
-              <button type="button" className="step-btn"
-                onClick={() => onSetBooster(Math.min(25, boosterPct + 1))}>+</button>
-            </div>
-            <span className="char-booster-unit">% yield bonus</span>
-          </div>
         </div>
       </div>
     </div>
