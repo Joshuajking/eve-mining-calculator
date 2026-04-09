@@ -1433,6 +1433,20 @@ input[type="checkbox"]:checked + .toggle-switch::after {
   margin-top: 4px;
 }
 
+.char-refresh-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 6px;
+  padding: 5px 8px;
+  background: rgba(192, 64, 64, 0.12);
+  border: 1px solid rgba(192, 64, 64, 0.35);
+  border-radius: var(--radius);
+  font-size: 11px;
+  color: #e07070;
+}
+
 /* ── Per-character fits list ─────────────────────────────────────────────── */
 .char-fits-list {
   display: flex;

@@ -189,30 +189,36 @@ export default function App() {
   }, [asteroids]);
 
   // ── Shared helper: refresh token if expired, then fetch skills ───────────────
-  async function refreshAndFetchSkills(char: StoredAuth): Promise<void> {
+  // Returns an error string on failure, or null on success.
+  async function refreshAndFetchSkills(char: StoredAuth): Promise<string | null> {
     let auth = char;
 
-    // If the token is expired, try to refresh it first
+    // If the token is expired, try to use the refresh token
     if (isTokenExpired(auth)) {
-      if (!auth.refreshToken) return; // can't refresh without refresh token
+      if (!auth.refreshToken) {
+        // No refresh token — this session was created before offline_access scope
+        // was added. User must re-login to get a refresh token.
+        return 'Token expired. Please re-login with EVE to get a fresh token.';
+      }
       try {
         const fresh = await refreshAccessToken(auth);
         auth = { ...auth, ...fresh };
-        // Persist the updated token
         setCharacters((prev) =>
           prev.map((c) => (c.characterId === auth.characterId ? auth : c))
         );
       } catch (err) {
-        console.warn(`Token refresh failed for ${char.characterName}:`, err);
-        return;
+        const msg = err instanceof Error ? err.message : String(err);
+        return `Token refresh failed: ${msg}`;
       }
     }
 
     try {
       const skills = await fetchSkills(auth.characterId, auth.accessToken);
       setSkillsMap((prev) => ({ ...prev, [auth.characterId]: skills }));
+      return null; // success
     } catch (err) {
-      console.warn(`Skill fetch failed for ${char.characterName}:`, err);
+      const msg = err instanceof Error ? err.message : String(err);
+      return `Skill fetch failed: ${msg}`;
     }
   }
 
@@ -230,7 +236,7 @@ export default function App() {
       for (const char of characters) {
         const skills = skillsMap[char.characterId];
         if (!skills || areSkillsStale(skills)) {
-          refreshAndFetchSkills(char);
+          refreshAndFetchSkills(char).catch(() => {});
         }
       }
     }, 30 * 60 * 1000); // check every 30 min
@@ -387,7 +393,9 @@ export default function App() {
             pricesLoading={pricesLoading}
             onSetCharImplants={handleSetCharImplants}
             onSetBooster={handleSetBooster}
-            onRefreshSkills={refreshAndFetchSkills}
+            onRefreshAllSkills={async () => {
+              await Promise.all(characters.map((c) => refreshAndFetchSkills(c)));
+            }}
           />
         </div>
         <div className="right-col">

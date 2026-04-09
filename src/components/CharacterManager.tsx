@@ -35,9 +35,9 @@ interface Props {
   onRemoveCharFit:   (charId: number, fitId: string) => void;
   onSelectCharFit:   (charId: number, fitId: string) => void;
   onAddFleet:        (f: FleetProfile) => void;
-  onSetCharImplants: (charId: number, implants: number[]) => void;
-  onSetBooster:      (charId: number, pct: number) => void;
-  onRefreshSkills:   (char: StoredAuth) => Promise<void>;
+  onSetCharImplants:  (charId: number, implants: number[]) => void;
+  onSetBooster:       (charId: number, pct: number) => void;
+  onRefreshAllSkills: () => Promise<void>;
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -72,24 +72,24 @@ export default function CharacterManager({
   charFits, charSelectedFit,
   onSetActive, onLogout, onAssign,
   onAddCharFit, onRemoveCharFit, onSelectCharFit, onAddFleet,
-  onSetCharImplants, onSetBooster, onRefreshSkills,
+  onSetCharImplants, onSetBooster, onRefreshAllSkills,
 }: Props) {
-  const [importingCharId,  setImportingCharId]  = useState<number | null>(null);
-  const [configCharId,     setConfigCharId]     = useState<number | null>(null);
-  const [refreshingIds,    setRefreshingIds]     = useState<Set<number>>(new Set());
+  const [importingCharId, setImportingCharId] = useState<number | null>(null);
+  const [configCharId,    setConfigCharId]    = useState<number | null>(null);
+  const [refreshing,      setRefreshing]      = useState(false);
+  const [refreshError,    setRefreshError]    = useState<string | null>(null);
 
-  const handleRefresh = useCallback(async (char: StoredAuth) => {
-    setRefreshingIds((prev) => new Set([...prev, char.characterId]));
+  const handleRefreshAll = useCallback(async () => {
+    setRefreshing(true);
+    setRefreshError(null);
     try {
-      await onRefreshSkills(char);
+      await onRefreshAllSkills();
+    } catch (err) {
+      setRefreshError(err instanceof Error ? err.message : String(err));
     } finally {
-      setRefreshingIds((prev) => {
-        const next = new Set(prev);
-        next.delete(char.characterId);
-        return next;
-      });
+      setRefreshing(false);
     }
-  }, [onRefreshSkills]);
+  }, [onRefreshAllSkills]);
 
   const importingChar   = importingCharId !== null
     ? characters.find(c => c.characterId === importingCharId) ?? null
@@ -199,11 +199,27 @@ export default function CharacterManager({
               ⚡ Build Fleet
             </button>
           )}
+          <button
+            className="btn btn-secondary btn-sm"
+            onClick={handleRefreshAll}
+            disabled={refreshing}
+            title="Re-fetch skills for all characters from ESI"
+          >
+            {refreshing ? '⟳ Refreshing…' : '↻ Refresh Skills'}
+          </button>
           <button className="btn btn-eve btn-sm" onClick={() => startLogin()}>
             + Add Character
           </button>
         </div>
       </div>
+      {refreshError && (
+        <div className="char-refresh-error" style={{ margin: '4px 0 6px' }}>
+          ⚠ {refreshError}
+          {refreshError.includes('re-login') && (
+            <button className="btn btn-eve btn-sm" onClick={() => startLogin()}>Re-login</button>
+          )}
+        </div>
+      )}
 
       {/* Character cards */}
       {characters.map((c) => {
@@ -259,14 +275,6 @@ export default function CharacterManager({
               </div>
 
               <div className="char-card-actions">
-                <button
-                  className="btn-icon btn-icon-refresh"
-                  onClick={(e) => { e.stopPropagation(); handleRefresh(c); }}
-                  disabled={refreshingIds.has(c.characterId)}
-                  title={refreshingIds.has(c.characterId) ? 'Refreshing skills…' : 'Refresh skills from ESI'}
-                >
-                  {refreshingIds.has(c.characterId) ? '⟳' : '↻'}
-                </button>
                 <button
                   className={`btn-icon btn-icon-bolt ${isActive ? 'btn-icon-bolt-active' : 'btn-icon-bolt-inactive'}`}
                   onClick={(e) => { e.stopPropagation(); if (!isActive) onSetActive(c.characterId); }}
