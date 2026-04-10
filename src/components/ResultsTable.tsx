@@ -260,8 +260,8 @@ export default function ResultsTable({ asteroids, fleet, shipProfiles, marketPri
           <div className="fleet-stats-bar">
             <StatChip label="Total field time" value={fleet ? formatTime(totalTimeSec) : '--'} highlight />
             {pricesLoading
-              ? <StatChip label="Field ISK/sec" value="fetching..." />
-              : <StatChip label="Field ISK/sec" value={fieldIskPerSec > 0 ? `${formatISK(fieldIskPerSec)}/s` : '--'} />
+              ? <StatChip label="Field ISK/sec" value="fetching..." gold />
+              : <StatChip label="Field ISK/sec" value={fieldIskPerSec > 0 ? `${formatISK(fieldIskPerSec)}/s` : '--'} gold />
             }
             {pricesLoading
               ? <StatChip label="Field value (total)" value="fetching…" />
