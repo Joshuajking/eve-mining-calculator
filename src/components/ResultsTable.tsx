@@ -220,9 +220,10 @@ export default function ResultsTable({ asteroids, fleet, shipProfiles, marketPri
           <div className="fleet-stats-bar">
             <StatChip label="Fleet yield/sec"      value={stats ? `${stats.fleetYieldPerSec.toFixed(1)} m³/s` : '--'} />
             <StatChip label="Fleet yield/min"      value={stats ? `${Math.round(stats.fleetYieldPerSec * 60).toLocaleString()} m³` : '--'} />
+            <StatChip label="Fleet yield/hr"       value={stats ? `${Math.round(stats.fleetYieldPerSec * 3600).toLocaleString()} m³` : '--'} />
             <StatChip label="Cargo full (fastest)" value={stats ? formatTime(stats.cargoFullTimeSec) : '--'} />
             {pricesLoading
-              ? <StatChip label="Field ISK/sec" value="fetchingâ€¦" />
+              ? <StatChip label="Field ISK/sec" value="fetching..." />
               : <StatChip label="Field ISK/sec" value={fieldIskPerSec > 0 ? `${formatISK(fieldIskPerSec)}/s` : '--'} />
             }
             {pricesLoading
@@ -296,9 +297,9 @@ export default function ResultsTable({ asteroids, fleet, shipProfiles, marketPri
               </th>
               <SortTh col="index"     active={sortCol} dir={sortDir} onSort={handleSort}>#</SortTh>
               <SortTh col="ore"       active={sortCol} dir={sortDir} onSort={handleSort}>Ore Type</SortTh>
-              <SortTh col="volume"    active={sortCol} dir={sortDir} onSort={handleSort}>Volume</SortTh>
-              <SortTh col="time" active={sortCol} dir={sortDir} onSort={handleSort}>Time to Mine</SortTh>
-              <SortTh col="pct"       active={sortCol} dir={sortDir} onSort={handleSort}>% of Field</SortTh>
+              <SortTh col="volume"    active={sortCol} dir={sortDir} onSort={handleSort} className="col-vol-header">Volume</SortTh>
+              <SortTh col="time"      active={sortCol} dir={sortDir} onSort={handleSort} className="col-time-header">Time to Mine</SortTh>
+              <SortTh col="pct"       active={sortCol} dir={sortDir} onSort={handleSort} className="col-pct-header">% of Field</SortTh>
               {showPriceCols && <SortTh col="iskPerM3"   active={sortCol} dir={sortDir} onSort={handleSort} className="col-isk-header">ISK / m³</SortTh>}
               {showPriceCols && <SortTh col="fieldValue" active={sortCol} dir={sortDir} onSort={handleSort} className="col-isk-header">Field Value</SortTh>}
             </tr>
