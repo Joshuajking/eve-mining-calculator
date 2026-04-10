@@ -194,7 +194,7 @@ export default function ResultsTable({ asteroids, fleet, shipProfiles, marketPri
             <StatChip label="Total field time" value={fleet ? formatTime(totalTimeSec) : '--'} highlight />
             {pricesLoading
               ? <StatChip label="Field value (total)" value="fetching…" />
-              : <StatChip label="Field value (total)" value={combinedISK > 0 ? formatISK(combinedISK) : '--'} />
+              : <StatChip label="Field value (total)" value={combinedISK > 0 ? formatISK(combinedISK) : '--'} gold />
             }
             {pricesLoading
               ? <StatChip label="Jita value" value="fetching…" />
@@ -202,7 +202,7 @@ export default function ResultsTable({ asteroids, fleet, shipProfiles, marketPri
             }
             {pricesLoading
               ? <StatChip label="Compressed (Jita)" value="fetching…" />
-              : <StatChip label="Compressed (Jita)" value={totalCompressedISK > 0 ? formatISK(totalCompressedISK) : '--'} gold={totalCompressedISK > 0} />
+              : <StatChip label="Compressed (Jita)" value={totalCompressedISK > 0 ? formatISK(totalCompressedISK) : '--'} gold />
             }
           </div>
         </div>
@@ -394,3 +394,4 @@ function StatChip({ label, value, subValue, highlight, gold }: { label: string; 
     </div>
   );
 }
+
