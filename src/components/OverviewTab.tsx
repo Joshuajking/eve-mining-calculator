@@ -235,7 +235,6 @@ export default function OverviewTab({
   const activeFleet = fleets.find((f) => f.id === activeFleetId) ?? null;
   const displayFleet = mode === 'fleet' ? activeFleet : mode === 'characters' ? ephemeralFleet : null;
   const stats = displayFleet ? computeFleetStats(displayFleet, ships, skillsMap, charImplants, charBoosters) : null;
-  const shipCount = displayFleet?.entries.reduce((s, e) => s + e.count, 0) ?? 0;
 
   // ── Scan handlers ──────────────────────────────────────────────────────────
   function doParse(text: string) {
@@ -441,30 +440,6 @@ export default function OverviewTab({
         </div>
       )}
 
-      {/* ── Fleet stats chips (shown in both modes) ─────────────────────── */}
-      {mode !== 'theorycrafting' && stats && shipCount > 0 && (
-        <div className="overview-stat-row">
-          <div className="overview-stat-chip">
-            <span className="stat-label">Ships</span>
-            <span className="stat-value">{shipCount}</span>
-          </div>
-          <div className="overview-stat-chip">
-            <span className="stat-label">Yield / min</span>
-            <span className="stat-value">{formatVolume(stats.fleetYieldPerSec * 60)}</span>
-          </div>
-          <div className="overview-stat-chip">
-            <span className="stat-label">Depletion / min</span>
-            <span className="stat-value">{formatVolume(stats.fleetDepletionPerSec * 60)}</span>
-          </div>
-          {stats.cargoFullTimeSec > 0 && (
-            <div className="overview-stat-chip">
-              <span className="stat-label">Cargo full</span>
-              <span className="stat-value">{formatTime(stats.cargoFullTimeSec)}</span>
-            </div>
-          )}
-          {stats.boosted && <span className="boost-badge">⚡ Boosted</span>}
-        </div>
-      )}
 
       {/* ── Survey scan ───────────────────────────────────────────────── */}
       {mode !== 'theorycrafting' && (
