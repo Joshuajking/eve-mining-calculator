@@ -459,6 +459,13 @@ html, body, #root {
 }
 
 .results-table tbody tr:hover td { background: var(--bg-hover); }
+.results-table tbody tr.row-excluded td {
+  opacity: 0.42;
+  background: #0b1018;
+}
+.results-table tbody tr.row-excluded:hover td {
+  background: #111726;
+}
 
 .col-num  { color: var(--text-dim); font-size: 11px; width: 32px; }
 .col-select-header,
@@ -479,6 +486,23 @@ html, body, #root {
   cursor: pointer;
   position: relative;
   vertical-align: middle;
+}
+
+.row-select-checkbox:not(:checked) {
+  border-color: #4a5668;
+  background: #131a25;
+}
+
+.row-select-checkbox:not(:checked)::after {
+  content: '';
+  position: absolute;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: #4a5668;
+  top: 4px;
+  left: 4px;
+  opacity: 0.8;
 }
 
 .row-select-checkbox:checked {

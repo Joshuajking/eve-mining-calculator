@@ -62,12 +62,12 @@ export default function ResultsTable({ asteroids, fleet, shipProfiles, marketPri
     [asteroids, hiddenOres],
   );
 
-  const visibleAsteroids = useMemo(
+  const selectedAsteroids = useMemo(
     () => filteredAsteroids.filter((a) => !excludedAsteroidIds.has(a.id)),
     [filteredAsteroids, excludedAsteroidIds],
   );
 
-  const selectedCount = visibleAsteroids.length;
+  const selectedCount = selectedAsteroids.length;
   const allSelected = filteredAsteroids.length > 0 && selectedCount === filteredAsteroids.length;
   const partiallySelected = selectedCount > 0 && selectedCount < filteredAsteroids.length;
 
@@ -103,18 +103,23 @@ export default function ResultsTable({ asteroids, fleet, shipProfiles, marketPri
 
   // Always build result rows — fleet adds timeSeconds, otherwise Infinity
   const results = useMemo(() => {
-    if (visibleAsteroids.length === 0) return [];
+    if (filteredAsteroids.length === 0) return [];
     if (fleet) {
-      return computeMiningResults(visibleAsteroids, fleet, shipProfiles, skillsMap, charImplants, charBoosters);
+      return computeMiningResults(filteredAsteroids, fleet, shipProfiles, skillsMap, charImplants, charBoosters);
     }
     // No fleet: still compute % of field so sorting/display works
-    const totalVol = visibleAsteroids.reduce((s, a) => s + a.volumeM3, 0);
-    return visibleAsteroids.map((a) => ({
+    const totalVol = filteredAsteroids.reduce((s, a) => s + a.volumeM3, 0);
+    return filteredAsteroids.map((a) => ({
       asteroid: a,
       timeSeconds: Infinity,
       percentOfField: totalVol > 0 ? (a.volumeM3 / totalVol) * 100 : 0,
     }));
-  }, [visibleAsteroids, fleet, shipProfiles, skillsMap, charImplants, charBoosters]);
+  }, [filteredAsteroids, fleet, shipProfiles, skillsMap, charImplants, charBoosters]);
+
+  const selectedResults = useMemo(() => {
+    if (!fleet || selectedAsteroids.length === 0) return [];
+    return computeMiningResults(selectedAsteroids, fleet, shipProfiles, skillsMap, charImplants, charBoosters);
+  }, [selectedAsteroids, fleet, shipProfiles, skillsMap, charImplants, charBoosters]);
 
   const sortedResults = useMemo(() => {
     if (results.length === 0) return results;
@@ -164,8 +169,9 @@ export default function ResultsTable({ asteroids, fleet, shipProfiles, marketPri
   }
 
   const stats = fleet ? computeFleetStats(fleet, shipProfiles, skillsMap, charImplants, charBoosters) : null;
-  const totalVolume = visibleAsteroids.reduce((s, a) => s + a.volumeM3, 0);
-  const totalTimeSec = fleet ? results.reduce((s, r) => s + r.timeSeconds, 0) : 0;
+  const totalVolume = selectedAsteroids.reduce((s, a) => s + a.volumeM3, 0);
+  const filteredTotalVolume = filteredAsteroids.reduce((s, a) => s + a.volumeM3, 0);
+  const totalTimeSec = fleet ? selectedResults.reduce((s, r) => s + r.timeSeconds, 0) : 0;
 
   // Jita sell prices (gold) — from Fuzzwork
   const hasJitaPrices  = asteroids.some((a) => getUnitPrice(a.oreName, marketPrices) > 0);
@@ -174,13 +180,13 @@ export default function ResultsTable({ asteroids, fleet, shipProfiles, marketPri
   const showPriceCols  = pricesLoading || hasJitaPrices || hasScanPrices;
 
   // Jita-only total (gold) — for the stat chip
-  const totalJitaISK = visibleAsteroids.reduce((s, a) => {
+  const totalJitaISK = selectedAsteroids.reduce((s, a) => {
     const jita = getUnitPrice(a.oreName, marketPrices);
     return s + jita * a.quantity;
   }, 0);
 
   // Scan fallback total (green) — only rows where Jita has no price
-  const totalScanISK = visibleAsteroids.reduce((s, a) => {
+  const totalScanISK = selectedAsteroids.reduce((s, a) => {
     const jita = getUnitPrice(a.oreName, marketPrices);
     return s + (jita === 0 ? a.priceISK : 0);
   }, 0);
@@ -190,7 +196,7 @@ export default function ResultsTable({ asteroids, fleet, shipProfiles, marketPri
   const avgIskPerM3 = totalVolume > 0 && combinedISK > 0 ? combinedISK / totalVolume : 0;
 
   // Compressed value totals (Jita sell only, 100:1 ratio)
-  const totalCompressedISK = visibleAsteroids.reduce((s, a) => {
+  const totalCompressedISK = selectedAsteroids.reduce((s, a) => {
     const cId = getCompressedTypeId(a.oreName);
     const price = cId !== null ? (marketPrices[cId] ?? 0) : 0;
     return s + Math.floor(a.quantity / COMPRESSION_RATIO) * price;
@@ -302,6 +308,7 @@ export default function ResultsTable({ asteroids, fleet, shipProfiles, marketPri
           </thead>
           <tbody>
             {sortedResults.map((r, i) => {
+              const isSelected = !excludedAsteroidIds.has(r.asteroid.id);
               const jitaPrice  = getUnitPrice(r.asteroid.oreName, marketPrices);
               const scanPrice  = r.asteroid.priceISK;
               const cTypeId    = getCompressedTypeId(r.asteroid.oreName);
@@ -318,14 +325,14 @@ export default function ResultsTable({ asteroids, fleet, shipProfiles, marketPri
               const jitaTotal  = jitaPrice * r.asteroid.quantity;
 
               return (
-                <tr key={r.asteroid.id}>
+                <tr key={r.asteroid.id} className={isSelected ? '' : 'row-excluded'}>
                   <td className="col-select">
                     <input
                       type="checkbox"
                       className="row-select-checkbox"
-                      checked={!excludedAsteroidIds.has(r.asteroid.id)}
+                      checked={isSelected}
                       onChange={() => toggleAsteroid(r.asteroid.id)}
-                      aria-label={`Include ${r.asteroid.oreName}`}
+                      aria-label={`${isSelected ? 'Exclude' : 'Include'} ${r.asteroid.oreName}`}
                     />
                   </td>
                   <td className="col-num">{i + 1}</td>
@@ -380,10 +387,10 @@ export default function ResultsTable({ asteroids, fleet, shipProfiles, marketPri
             <tr className="total-row">
               <td></td>
               <td></td>
-              <td>TOTAL ({visibleAsteroids.length}{visibleAsteroids.length !== filteredAsteroids.length ? ` of ${filteredAsteroids.length}` : ''} asteroids)</td>
+              <td>TOTAL ({selectedAsteroids.length}{selectedAsteroids.length !== filteredAsteroids.length ? ` of ${filteredAsteroids.length}` : ''} asteroids)</td>
               <td>{formatVolume(totalVolume)}</td>
               <td className="total-time">{fleet ? formatTime(totalTimeSec) : <span className="price-unknown">—</span>}</td>
-              <td>100%</td>
+              <td>{filteredTotalVolume > 0 ? `${((totalVolume / filteredTotalVolume) * 100).toFixed(1)}%` : '0.0%'}</td>
               {showPriceCols && (
                 <td className="col-isk total-isk">
                   {!pricesLoading && avgIskPerM3 > 0 &&
