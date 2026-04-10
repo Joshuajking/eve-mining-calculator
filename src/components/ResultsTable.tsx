@@ -228,6 +228,16 @@ export default function ResultsTable({ asteroids, fleet, shipProfiles, marketPri
             <StatChip label="Fleet yield/sec"      value={stats ? `${stats.fleetYieldPerSec.toFixed(1)} m³/s` : '--'} />
             <StatChip label="Fleet yield/min"      value={stats ? `${Math.round(stats.fleetYieldPerSec * 60).toLocaleString()} m³` : '--'} />
             <StatChip label="Fleet yield/hr"       value={stats ? `${Math.round(stats.fleetYieldPerSec * 3600).toLocaleString()} m³` : '--'} />
+            {pricesLoading
+              ? <StatChip label="ISK/miner/hr" value="fetching…" />
+              : <StatChip
+                  label={`ISK/miner/hr${totalMiners > 0 ? ` (${totalMiners})` : ''}`}
+                  value={iskPerMinerHr > 0 ? formatISK(iskPerMinerHr) : '--'}
+                  subValue={iskPerMiner > 0 ? `(${formatISK(iskPerMiner)})` : undefined}
+                />
+            }
+          </div>
+          <div className="fleet-stats-bar">
             <StatChip label="Total field volume"   value={formatVolume(totalVolume)} />
             <StatChip
               label="Fleet hold (compressed ore/moon)"
@@ -242,18 +252,6 @@ export default function ResultsTable({ asteroids, fleet, shipProfiles, marketPri
               tooltip="Ice and gas compression ratio: 10:1"
             />
             <StatChip label="Cargo full (fastest)" value={stats ? formatTime(stats.cargoFullTimeSec) : '--'} />
-            {pricesLoading
-              ? <StatChip label="Field ISK/sec" value="fetching..." />
-              : <StatChip label="Field ISK/sec" value={fieldIskPerSec > 0 ? `${formatISK(fieldIskPerSec)}/s` : '--'} />
-            }
-            {pricesLoading
-              ? <StatChip label="ISK/miner/hr" value="fetching…" />
-              : <StatChip
-                  label={`ISK/miner/hr${totalMiners > 0 ? ` (${totalMiners})` : ''}`}
-                  value={iskPerMinerHr > 0 ? formatISK(iskPerMinerHr) : '--'}
-                  subValue={iskPerMiner > 0 ? `(${formatISK(iskPerMiner)})` : undefined}
-                />
-            }
           </div>
         </div>
 
@@ -261,6 +259,10 @@ export default function ResultsTable({ asteroids, fleet, shipProfiles, marketPri
           <div className="metrics-group-title">Field Value Metrics</div>
           <div className="fleet-stats-bar">
             <StatChip label="Total field time" value={fleet ? formatTime(totalTimeSec) : '--'} highlight />
+            {pricesLoading
+              ? <StatChip label="Field ISK/sec" value="fetching..." />
+              : <StatChip label="Field ISK/sec" value={fieldIskPerSec > 0 ? `${formatISK(fieldIskPerSec)}/s` : '--'} />
+            }
             {pricesLoading
               ? <StatChip label="Field value (total)" value="fetching…" />
               : <StatChip label="Field value (total)" value={combinedISK > 0 ? formatISK(combinedISK) : '--'} gold />
