@@ -24,7 +24,7 @@ function getUnitPrice(oreName: string, marketPrices: Record<number, number>): nu
 }
 
 
-type SortCol = 'index' | 'ore' | 'volume' | 'time' | 'pct' | 'iskPerM3' | 'fieldValue' | 'compressed';
+type SortCol = 'index' | 'ore' | 'volume' | 'time' | 'pct' | 'iskPerM3' | 'fieldValue';
 type SortDir = 'asc' | 'desc';
 
 export default function ResultsTable({ asteroids, fleet, shipProfiles, marketPrices, pricesLoading, skillsMap, charImplants, charBoosters }: Props) {
@@ -145,13 +145,6 @@ export default function ResultsTable({ asteroids, fleet, shipProfiles, marketPri
           const aJ = getUnitPrice(a.asteroid.oreName, marketPrices) * a.asteroid.quantity || a.asteroid.priceISK;
           const bJ = getUnitPrice(b.asteroid.oreName, marketPrices) * b.asteroid.quantity || b.asteroid.priceISK;
           return dir * (aJ - bJ);
-        }
-        case 'compressed': {
-          const aC = getCompressedTypeId(a.asteroid.oreName);
-          const bC = getCompressedTypeId(b.asteroid.oreName);
-          const aV = aC ? Math.floor(a.asteroid.quantity / COMPRESSION_RATIO) * (marketPrices[aC] ?? 0) : 0;
-          const bV = bC ? Math.floor(b.asteroid.quantity / COMPRESSION_RATIO) * (marketPrices[bC] ?? 0) : 0;
-          return dir * (aV - bV);
         }
         default: return 0;
       }
@@ -303,7 +296,6 @@ export default function ResultsTable({ asteroids, fleet, shipProfiles, marketPri
               <SortTh col="pct"       active={sortCol} dir={sortDir} onSort={handleSort}>% of Field</SortTh>
               {showPriceCols && <SortTh col="iskPerM3"   active={sortCol} dir={sortDir} onSort={handleSort} className="col-isk-header">ISK / m³</SortTh>}
               {showPriceCols && <SortTh col="fieldValue" active={sortCol} dir={sortDir} onSort={handleSort} className="col-isk-header">Field Value</SortTh>}
-              {showPriceCols && <SortTh col="compressed" active={sortCol} dir={sortDir} onSort={handleSort} className="col-isk-header">Compressed</SortTh>}
             </tr>
           </thead>
           <tbody>
@@ -311,10 +303,6 @@ export default function ResultsTable({ asteroids, fleet, shipProfiles, marketPri
               const isSelected = !excludedAsteroidIds.has(r.asteroid.id);
               const jitaPrice  = getUnitPrice(r.asteroid.oreName, marketPrices);
               const scanPrice  = r.asteroid.priceISK;
-              const cTypeId    = getCompressedTypeId(r.asteroid.oreName);
-              const cPrice     = cTypeId !== null ? (marketPrices[cTypeId] ?? 0) : 0;
-              const cUnits     = Math.floor(r.asteroid.quantity / COMPRESSION_RATIO);
-              const cTotal     = cUnits * cPrice;
 
               // Per-unit prices for ISK/m³ display
               const jitaPerM3  = jitaPrice > 0 && r.asteroid.volumeM3 > 0
@@ -369,16 +357,6 @@ export default function ResultsTable({ asteroids, fleet, shipProfiles, marketPri
                       }
                     </td>
                   )}
-                  {showPriceCols && (
-                    <td className="col-isk col-isk-total">
-                      {pricesLoading
-                        ? <span className="price-loading-cell">…</span>
-                        : cTotal > 0
-                          ? <span className="price-jita">{formatISK(cTotal)}</span>
-                          : <span className="price-unknown">?</span>
-                      }
-                    </td>
-                  )}
                 </tr>
               );
             })}
@@ -404,16 +382,6 @@ export default function ResultsTable({ asteroids, fleet, shipProfiles, marketPri
                     ? <span className="price-loading-cell">…</span>
                     : (totalJitaISK + totalScanISK) > 0
                       ? <span className="price-total">{formatISK(totalJitaISK + totalScanISK)}</span>
-                      : '—'
-                  }
-                </td>
-              )}
-              {showPriceCols && (
-                <td className="col-isk-total total-isk">
-                  {pricesLoading
-                    ? <span className="price-loading-cell">…</span>
-                    : totalCompressedISK > 0
-                      ? <span className="price-jita">{formatISK(totalCompressedISK)}</span>
                       : '—'
                   }
                 </td>
