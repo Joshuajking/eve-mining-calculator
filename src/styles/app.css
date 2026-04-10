@@ -547,7 +547,7 @@ html, body, #root {
 }
 .col-pct-header,
 .col-pct {
-  width: 130px;
+  width: 112px;
 }
 .col-vol  { color: var(--text-secondary); font-family: var(--font-mono); white-space: nowrap; }
 .col-time { color: var(--gold-bright); font-family: var(--font-mono); font-weight: 600; white-space: nowrap; }
@@ -593,7 +593,7 @@ html, body, #root {
 .pct-bar-wrap {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 4px;
   position: relative;
 }
 .pct-bar-wrap span { font-size: 11px; color: var(--text-secondary); font-family: var(--font-mono); white-space: nowrap; }
@@ -602,7 +602,7 @@ html, body, #root {
   background: var(--blue);
   border-radius: 2px;
   min-width: 2px;
-  max-width: 80px;
+  max-width: 56px;
   opacity: 0.7;
 }
 
