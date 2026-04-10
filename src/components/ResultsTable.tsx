@@ -170,29 +170,42 @@ export default function ResultsTable({ asteroids, fleet, shipProfiles, marketPri
           : <span className="results-no-fleet-hint">Select a fleet for mining times</span>
         }
       </div>
+      <div className="results-metrics">
+        <div className="metrics-group">
+          <div className="metrics-group-title">Performance Analytics</div>
+          <div className="fleet-stats-bar">
+            <StatChip label="Fleet yield/sec"      value={stats ? `${stats.fleetYieldPerSec.toFixed(1)} m³/s` : '--'} />
+            <StatChip label="Fleet yield/min"      value={stats ? `${Math.round(stats.fleetYieldPerSec * 60).toLocaleString()} m³` : '--'} />
+            <StatChip label="Cargo full (fastest)" value={stats ? formatTime(stats.cargoFullTimeSec) : '--'} />
+            {pricesLoading
+              ? <StatChip label="ISK/miner/hr" value="fetching…" />
+              : <StatChip
+                  label={`ISK/miner/hr${totalMiners > 0 ? ` (${totalMiners})` : ''}`}
+                  value={iskPerMinerHr > 0 ? formatISK(iskPerMinerHr) : '--'}
+                  subValue={iskPerMiner > 0 ? `(${formatISK(iskPerMiner)})` : undefined}
+                />
+            }
+          </div>
+        </div>
 
-      {/* Fleet stats bar — always visible, shows -- when no fleet */}
-      <div className="fleet-stats-bar">
-        <StatChip label="Fleet yield/sec"      value={stats ? `${stats.fleetYieldPerSec.toFixed(1)} m³/s` : '--'} />
-        <StatChip label="Fleet yield/min"      value={stats ? `${Math.round(stats.fleetYieldPerSec * 60).toLocaleString()} m³` : '--'} />
-        <StatChip label="Cargo full (fastest)" value={stats ? formatTime(stats.cargoFullTimeSec) : '--'} />
-        {pricesLoading
-          ? <StatChip label="ISK/miner/hr" value="fetching…" />
-          : <StatChip
-              label={`ISK/miner/hr${totalMiners > 0 ? ` (${totalMiners})` : ''}`}
-              value={iskPerMinerHr > 0 ? formatISK(iskPerMinerHr) : '--'}
-              subValue={iskPerMiner > 0 ? `(${formatISK(iskPerMiner)})` : undefined}
-            />
-        }
-        <StatChip label="Total field time"     value={fleet ? formatTime(totalTimeSec) : '--'} highlight />
-        {pricesLoading
-          ? <StatChip label="Field value (Jita)" value="fetching…" />
-          : <StatChip label="Field value (Jita)" value={totalJitaISK > 0 ? formatISK(totalJitaISK) : '--'} gold={totalJitaISK > 0} />
-        }
-        {pricesLoading
-          ? <StatChip label="Compressed (Jita)" value="fetching…" />
-          : <StatChip label="Compressed (Jita)" value={totalCompressedISK > 0 ? formatISK(totalCompressedISK) : '--'} gold={totalCompressedISK > 0} />
-        }
+        <div className="metrics-group">
+          <div className="metrics-group-title">Field Outcome & Value</div>
+          <div className="fleet-stats-bar">
+            <StatChip label="Total field time" value={fleet ? formatTime(totalTimeSec) : '--'} highlight />
+            {pricesLoading
+              ? <StatChip label="Field value (total)" value="fetching…" />
+              : <StatChip label="Field value (total)" value={combinedISK > 0 ? formatISK(combinedISK) : '--'} />
+            }
+            {pricesLoading
+              ? <StatChip label="Jita value" value="fetching…" />
+              : <StatChip label="Jita value" value={totalJitaISK > 0 ? formatISK(totalJitaISK) : '--'} gold={totalJitaISK > 0} />
+            }
+            {pricesLoading
+              ? <StatChip label="Compressed (Jita)" value="fetching…" />
+              : <StatChip label="Compressed (Jita)" value={totalCompressedISK > 0 ? formatISK(totalCompressedISK) : '--'} gold={totalCompressedISK > 0} />
+            }
+          </div>
+        </div>
       </div>
 
 

@@ -379,11 +379,32 @@ html, body, #root {
 .results-no-fleet-hint { font-size: 11px; color: var(--text-dim); font-style: italic; }
 
 /* Fleet stats bar */
+.results-metrics {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.metrics-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.metrics-group-title {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+}
+
 .fleet-stats-bar {
   display: flex;
   gap: 8px;
   flex-wrap: wrap;
-  margin-bottom: 12px;
+  margin-bottom: 0;
 }
 
 .stat-chip {
