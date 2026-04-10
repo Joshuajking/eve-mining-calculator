@@ -906,6 +906,63 @@ input[type="checkbox"]:checked + .toggle-switch::after {
 /* ── Ore value snapshot (Overview tab) ──────────────── */
 .ore-snapshot { margin-top: 4px; overflow: hidden; }
 
+.snapshot-quick-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.snapshot-quick-card {
+  background: var(--bg-panel-alt);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.snapshot-quick-label {
+  font-size: 10px;
+  color: var(--text-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.snapshot-quick-value {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--gold-bright);
+  font-family: var(--font-mono);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.snapshot-quick-sub {
+  font-size: 11px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.snapshot-deep-hint {
+  color: var(--text-secondary);
+  font-size: 11px;
+  margin: 4px 0 8px;
+}
+
+.snapshot-table-title {
+  font-size: 10px;
+  color: var(--text-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  margin-bottom: 4px;
+}
+
 .ore-snapshot-table {
   width: 100%;
   border-collapse: collapse;
@@ -2219,6 +2276,7 @@ input[type="checkbox"]:checked + .toggle-switch::after {
   .tab-btn { padding: 10px 6px 8px; font-size: 10px; letter-spacing: 0.02em; }
   .fleet-stats-bar { gap: 6px; }
   .stat-chip { padding: 6px 10px; }
+  .snapshot-quick-grid { grid-template-columns: 1fr; }
 }
 
 /* =====================================================

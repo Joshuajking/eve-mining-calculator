@@ -303,6 +303,36 @@ export default function OverviewTab({
     return r;
   }, [oreSnapshot, snapSort, snapDir]);
 
+  const snapshotQuick = useMemo(() => {
+    if (oreSnapshot.length === 0) return null;
+
+    const valueForRow = (row: (typeof oreSnapshot)[number]) => (row.jitaISK > 0 ? row.jitaISK : row.scanISK);
+    const bestDensity = [...oreSnapshot].sort((a, b) => b.iskPerM3 - a.iskPerM3)[0];
+    const lowApm = [...oreSnapshot].sort((a, b) => b.volumeM3 - a.volumeM3)[0];
+    const bestPerSec = stats
+      ? [...oreSnapshot]
+          .filter((r) => Number.isFinite(r.timeSeconds) && r.timeSeconds > 0)
+          .sort((a, b) => (valueForRow(b) / b.timeSeconds) - (valueForRow(a) / a.timeSeconds))[0]
+      : null;
+
+    const totalJita = oreSnapshot.reduce((s, r) => s + r.jitaISK, 0);
+    const totalScan = oreSnapshot.reduce((s, r) => s + (r.jitaISK > 0 ? 0 : r.scanISK), 0);
+    const totalCompressed = oreSnapshot.reduce((s, r) => s + r.compressedISK, 0);
+    const totalValue = totalJita + totalScan;
+    const totalTimeSeconds = stats
+      ? oreSnapshot.reduce((s, r) => s + (Number.isFinite(r.timeSeconds) ? r.timeSeconds : 0), 0)
+      : null;
+
+    return {
+      bestDensity,
+      lowApm,
+      bestPerSec,
+      totalValue,
+      totalCompressed,
+      totalTimeSeconds,
+    };
+  }, [oreSnapshot, stats]);
+
   // ── Render ─────────────────────────────────────────────────────────────────
   return (
     <div className="overview-tab">
@@ -501,7 +531,58 @@ export default function OverviewTab({
       {/* ── Ore value snapshot ──────────────────────────────────────────── */}
       {mode !== 'theorycrafting' && oreSnapshot.length > 0 && (
         <div className="overview-section ore-snapshot">
-          <div className="overview-section-label">Ore Value Snapshot</div>
+          <div className="overview-section-label">Ore Snapshot (Quick Reference)</div>
+
+          {snapshotQuick && (
+            <div className="snapshot-quick-grid">
+              <div className="snapshot-quick-card">
+                <span className="snapshot-quick-label">Best ISK/sec</span>
+                <span className="snapshot-quick-value">
+                  {snapshotQuick.bestPerSec
+                    ? `${formatISK((snapshotQuick.bestPerSec.jitaISK > 0 ? snapshotQuick.bestPerSec.jitaISK : snapshotQuick.bestPerSec.scanISK) / snapshotQuick.bestPerSec.timeSeconds)}/s`
+                    : '--'}
+                </span>
+                <span className="snapshot-quick-sub">
+                  {snapshotQuick.bestPerSec ? snapshotQuick.bestPerSec.name : 'Select fleet/characters to compute'}
+                </span>
+              </div>
+
+              <div className="snapshot-quick-card">
+                <span className="snapshot-quick-label">Best ISK/m³</span>
+                <span className="snapshot-quick-value">
+                  {Math.round(snapshotQuick.bestDensity.iskPerM3).toLocaleString()} ISK/m³
+                </span>
+                <span className="snapshot-quick-sub">{snapshotQuick.bestDensity.name}</span>
+              </div>
+
+              <div className="snapshot-quick-card">
+                <span className="snapshot-quick-label">Low-APM Anchor</span>
+                <span className="snapshot-quick-value">{formatVolumeShort(snapshotQuick.lowApm.volumeM3)}</span>
+                <span className="snapshot-quick-sub">
+                  {snapshotQuick.lowApm.name}
+                  {stats ? ` · ${formatTime(snapshotQuick.lowApm.timeSeconds)}` : ''}
+                </span>
+              </div>
+
+              <div className="snapshot-quick-card">
+                <span className="snapshot-quick-label">Field Totals</span>
+                <span className="snapshot-quick-value">
+                  {snapshotQuick.totalValue > 0 ? formatISK(snapshotQuick.totalValue) : '--'}
+                </span>
+                <span className="snapshot-quick-sub">
+                  {snapshotQuick.totalTimeSeconds !== null
+                    ? `${formatTime(snapshotQuick.totalTimeSeconds)} · Compressed ${snapshotQuick.totalCompressed > 0 ? formatISK(snapshotQuick.totalCompressed) : '--'}`
+                    : `Compressed ${snapshotQuick.totalCompressed > 0 ? formatISK(snapshotQuick.totalCompressed) : '--'}`}
+                </span>
+              </div>
+            </div>
+          )}
+
+          <p className="snapshot-deep-hint">
+            Use this snapshot for quick picks while scouting. Use the Results table on the right for per-asteroid deep-dive and manual include/exclude.
+          </p>
+
+          <div className="snapshot-table-title">Type Breakdown</div>
           <table className="ore-snapshot-table">
             <thead>
               <tr>
