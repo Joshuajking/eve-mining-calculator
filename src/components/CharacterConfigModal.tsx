@@ -1,9 +1,13 @@
+import { useEffect, useState } from 'react';
 import type { StoredAuth, StoredSkills } from '../services/esi/types';
+import type { ShipProfile } from '../types';
 import { SKILL_IDS, SKILL_DISPLAY, SKILL_BONUS_PER_LEVEL } from '../data/skillIds';
 import {
   SLOT7_IDS, SLOT10_IDS,
   MINING_IMPLANTS, MINING_IMPLANT_NAMES,
+  getImplantMiningType,
 } from '../data/miningImplants';
+import { turretType } from '../utils/calculations';
 
 // Skills shown in the modal, grouped
 const LASER_SKILLS  = ['Mining', 'Astrogeology', 'MiningBarge', 'Exhumers', 'MiningUpgrades', 'IceHarvesting', 'MiningFrigate', 'DeepCoreMining', 'MiningDestroyer'] as const;
@@ -13,13 +17,15 @@ const FLEET_SKILLS  = ['MiningForeman'] as const;
 type SkillKey = keyof typeof SKILL_IDS;
 
 interface Props {
-  character:    StoredAuth;
-  skills:       StoredSkills | null;
-  implants:     number[];
-  boosterPct:   number;
-  onClose:      () => void;
-  onSetImplants:(implants: number[]) => void;
-  onSetBooster: (pct: number) => void;
+  character:           StoredAuth;
+  skills:              StoredSkills | null;
+  implants:            number[];
+  boosterPct:          number;
+  onClose:             () => void;
+  onSetImplants:       (implants: number[]) => void;
+  onSetBooster:        (pct: number) => void;
+  /** If provided, implants incompatible with this ship's mining type are greyed out. */
+  assignedShipProfile?: ShipProfile;
 }
 
 /** Five pip dots showing skill level. */
@@ -58,11 +64,22 @@ interface ImplantGroupProps {
   selected: number;   // 0 = none selected
   implants: number[];
   onSetImplants: (imp: number[]) => void;
+  /** When provided, implants incompatible with this mining type are greyed out. */
+  miningType?: 'ore' | 'ice' | 'gas';
 }
-function ImplantGroup({ label, ids, selected, implants, onSetImplants }: ImplantGroupProps) {
+function ImplantGroup({ label, ids, selected, implants, onSetImplants, miningType }: ImplantGroupProps) {
   function pick(typeId: number) {
     const without = implants.filter(id => !(ids as readonly number[]).includes(id));
     onSetImplants(typeId === 0 ? without : [...without, typeId]);
+  }
+
+  function isIncompatible(typeId: number): boolean {
+    if (!miningType) return false;
+    const implantType = getImplantMiningType(typeId);
+    if (implantType === 'foreman') return false;
+    if (miningType === 'ore' && implantType === 'ice') return true;
+    if (miningType === 'ice' && implantType === 'ore') return true;
+    return false;
   }
 
   return (
@@ -75,18 +92,32 @@ function ImplantGroup({ label, ids, selected, implants, onSetImplants }: Implant
         >
           None
         </button>
-        {ids.map((typeId) => (
-          <button
-            key={typeId}
-            className={`implant-pill ${selected === typeId ? 'implant-pill-on' : 'implant-pill-off'}`}
-            onClick={() => pick(typeId)}
-            title={MINING_IMPLANTS[typeId] !== 1.0
-              ? `×${MINING_IMPLANTS[typeId].toFixed(4)} yield`
-              : 'Boosts Mining Foreman Burst (fleet effect)'}
-          >
-            {MINING_IMPLANT_NAMES[typeId]}
-          </button>
-        ))}
+        {ids.map((typeId) => {
+          const incompatible = isIncompatible(typeId);
+          const implantType  = getImplantMiningType(typeId);
+          const defaultTitle = MINING_IMPLANTS[typeId] !== 1.0
+            ? `×${MINING_IMPLANTS[typeId].toFixed(4)} yield`
+            : 'Boosts Mining Foreman Burst (fleet effect)';
+          const incompatTitle = miningType === 'ice'
+            ? 'Not applicable for ice mining'
+            : 'Not applicable for ore mining';
+          const title = incompatible
+            ? `${MINING_IMPLANT_NAMES[typeId]} — ${incompatTitle}`
+            : implantType === 'ice'
+              ? `${MINING_IMPLANT_NAMES[typeId]} — reduces ice cycle time`
+              : defaultTitle;
+          return (
+            <button
+              key={typeId}
+              className={`implant-pill ${selected === typeId ? 'implant-pill-on' : 'implant-pill-off'}${incompatible ? ' implant-pill-incompatible' : ''}`}
+              onClick={() => !incompatible && pick(typeId)}
+              title={title}
+              aria-disabled={incompatible}
+            >
+              {MINING_IMPLANT_NAMES[typeId]}
+            </button>
+          );
+        })}
       </div>
     </div>
   );
@@ -94,12 +125,22 @@ function ImplantGroup({ label, ids, selected, implants, onSetImplants }: Implant
 
 export default function CharacterConfigModal({
   character, skills, implants,
-  onClose, onSetImplants,
+  onClose, onSetImplants, assignedShipProfile,
 }: Props) {
   const s = skills?.skills ?? {};
+  const [now, setNow] = useState(() => Date.now());
 
-  const slot7    = SLOT7_IDS.find(id => implants.includes(id))  ?? 0;
-  const slot10   = SLOT10_IDS.find(id => implants.includes(id)) ?? 0;
+  const slot7      = SLOT7_IDS.find(id => implants.includes(id))  ?? 0;
+  const slot10     = SLOT10_IDS.find(id => implants.includes(id)) ?? 0;
+  const miningType = assignedShipProfile
+    ? turretType(assignedShipProfile.turretModuleName)
+    : undefined;
+  const minutesSinceFetch = skills ? Math.floor((now - skills.fetchedAt) / 60000) : null;
+
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 60_000);
+    return () => clearInterval(timer);
+  }, []);
 
   function handleBackdrop(e: React.MouseEvent) {
     if (e.target === e.currentTarget) onClose();
@@ -120,9 +161,9 @@ export default function CharacterConfigModal({
             <div className="char-modal-name">{character.characterName}</div>
             {skills && (
               <div className="char-modal-fetched">
-                Skills fetched {Math.floor((Date.now() - skills.fetchedAt) / 60000) < 1
+                Skills fetched {minutesSinceFetch !== null && minutesSinceFetch < 1
                   ? 'just now'
-                  : `${Math.floor((Date.now() - skills.fetchedAt) / 60000)}m ago`}
+                  : `${minutesSinceFetch}m ago`}
               </div>
             )}
             {!skills && (
@@ -173,6 +214,7 @@ export default function CharacterConfigModal({
             selected={slot7}
             implants={implants}
             onSetImplants={onSetImplants}
+            miningType={miningType}
           />
           <ImplantGroup
             label="Slot 10"
@@ -180,6 +222,7 @@ export default function CharacterConfigModal({
             selected={slot10}
             implants={implants}
             onSetImplants={onSetImplants}
+            miningType={miningType}
           />
         </div>
       </div>

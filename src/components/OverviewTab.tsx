@@ -1,10 +1,13 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import type { FleetProfile, ShipProfile, AsteroidRow, CharacterFit } from '../types';
+import type { FleetProfile, ShipProfile, AsteroidRow, TheoryChar, TheoryBooster } from '../types';
 import type { StoredAuth, StoredSkills } from '../services/esi/types';
 import { computeFleetStats, formatVolume, formatTime, formatISK } from '../utils/calculations';
-import { parseScan } from '../utils/parseScan';
+import { parseScan, detectScanType } from '../utils/parseScan';
 import { getOreTypeId } from '../data/oreTypeIds';
+import { getHullBonus } from '../data/shipHullBonuses';
+import { SKILL_IDS } from '../data/skillIds';
 import { getCompressedTypeId, COMPRESSION_RATIO } from '../data/compressedOreIds';
+import TheoryCraftingTab from './TheoryCraftingTab';
 
 interface Props {
   // fleet mode
@@ -14,8 +17,6 @@ interface Props {
   onSelectFleet: (id: string) => void;
   // character mode
   characters:       StoredAuth[];
-  charFits:         Record<number, CharacterFit[]>;
-  charSelectedFit:  Record<number, string>;
   charAssignments:  Record<number, string>;
   // session fleet (built from chars) — lifted to parent for ResultsTable
   onSetSessionFleet: (f: FleetProfile | null) => void;
@@ -27,10 +28,84 @@ interface Props {
   skillsMap:    Record<number, StoredSkills>;
   charImplants: Record<number, number[]>;
   charBoosters: Record<number, number>;
+  // theorycrafting mode
+  theoryChars:         TheoryChar[];
+  theoryBooster:       TheoryBooster;
+  onSetTheoryChars:    (chars: TheoryChar[]) => void;
+  onSetTheoryBooster:  (booster: TheoryBooster) => void;
+  onSetTheorySession:  (session: {
+    fleet: FleetProfile;
+    skillsMap: Record<number, StoredSkills>;
+    implants: Record<number, number[]>;
+    boosters: Record<number, number>;
+  } | null) => void;
 }
 
-type Mode = 'fleet' | 'characters';
+type Mode = 'fleet' | 'characters' | 'theorycrafting';
 type SnapCol = 'ore' | 'iskPerM3' | 'volumeM3' | 'timeSeconds' | 'scanISK' | 'jitaISK' | 'compressedISK';
+type ScanType = ReturnType<typeof detectScanType>;
+
+/**
+ * Returns true if the ship's modules are appropriate for the scanned resource.
+ * Used to show a per-character compatibility badge.
+ */
+function canMineResource(ship: ShipProfile | null | undefined, scanType: ScanType): boolean {
+  if (!ship) return false;
+  const tmod = (ship.turretModuleName ?? '').toLowerCase();
+  const isIceTurret = tmod.includes('ice') || tmod.includes('harvester');
+  const isGasTurret = tmod.includes('gas') || tmod.includes('scoop');
+  const isOreTurret = ship.turretsEnabled && !isIceTurret && !isGasTurret;
+  if (scanType === 'ice bodies')  return isIceTurret;
+  if (scanType === 'gas clouds')  return isGasTurret;
+  // ore / moon chunks: strip miners, mining lasers, or drones
+  return isOreTurret || ship.dronesEnabled;
+}
+
+/**
+ * Returns human-readable warnings for skills a character needs but lacks
+ * to fly their assigned ship and operate its mining module.
+ */
+function getMissingSkillWarnings(
+  ship: ShipProfile | null | undefined,
+  charSkills: Record<number, number> | undefined,
+): string[] {
+  if (!ship || !charSkills) return [];
+  const warnings: string[] = [];
+  const has = (id: number) => (charSkills[id] ?? 0) > 0;
+
+  // Hull prerequisite: first hull skill must be ≥ 1 to even fly the ship
+  const hull = ship.shipType ? getHullBonus(ship.shipType) : null;
+  if (hull) {
+    for (const s of hull.turretSkills) {
+      if (!has(s.id)) {
+        const label = Object.entries(SKILL_IDS).find(([, v]) => v === s.id)?.[0] ?? `skill ${s.id}`;
+        warnings.push(`Missing ${label} (required to fly ${ship.shipType})`);
+      }
+    }
+    for (const s of hull.droneSkills) {
+      if (!has(s.id)) {
+        const label = Object.entries(SKILL_IDS).find(([, v]) => v === s.id)?.[0] ?? `skill ${s.id}`;
+        warnings.push(`Missing ${label} (required to fly ${ship.shipType})`);
+      }
+    }
+  }
+
+  // Module prerequisite: skill needed to activate the fitted mining module
+  const tmod = (ship.turretModuleName ?? '').toLowerCase();
+  if (tmod.includes('ice') || tmod.includes('harvester')) {
+    if (!has(SKILL_IDS.IceHarvesting)) warnings.push('Missing Ice Harvesting (required for ice harvesters)');
+  } else if (tmod.includes('gas') || tmod.includes('scoop')) {
+    if (!has(SKILL_IDS.GasCloudHarvesting)) warnings.push('Missing Gas Cloud Harvesting (required for gas scoops)');
+  } else if (tmod.length > 0) {
+    if (!has(SKILL_IDS.Mining)) warnings.push('Missing Mining (required for mining lasers/strip miners)');
+  }
+
+  if (ship.dronesEnabled && !has(SKILL_IDS.MiningDroneOperation)) {
+    warnings.push('Missing Mining Drone Operation (required for mining drones)');
+  }
+
+  return warnings;
+}
 
 /** Compact volume: 1,234,567 → "1.235M m³",  45,000 → "45.0k m³" */
 function formatVolumeShort(m3: number): string {
@@ -42,11 +117,13 @@ function formatVolumeShort(m3: number): string {
 
 export default function OverviewTab({
   fleets, ships, activeFleetId, onSelectFleet,
-  characters, charFits, charSelectedFit, charAssignments,
+  characters, charAssignments,
   onSetSessionFleet,
   onParsed,
   marketPrices, pricesLoading, skillsMap,
   charImplants, charBoosters,
+  theoryChars, theoryBooster,
+  onSetTheoryChars, onSetTheoryBooster, onSetTheorySession,
 }: Props) {
   const [mode, setMode] = useState<Mode>('fleet');
   const [snapSort, setSnapSort] = useState<SnapCol>('iskPerM3');
@@ -81,26 +158,26 @@ export default function OverviewTab({
     });
   }, [characters]);
 
-  // Returns the effective ShipProfile ID for a character:
-  // tries charFits (selected or first) then falls back to charAssignments
+  // Returns the assigned ShipProfile ID for a character
   function resolveCharShip(charId: number): string | null {
-    const fits  = charFits[charId] ?? (charFits as any)[String(charId)] ?? [];
-    const selId = charSelectedFit[charId] ?? (charSelectedFit as any)[String(charId)];
-    const fit   = (selId ? fits.find((f: CharacterFit) => f.id === selId) : null) ?? fits[0] ?? null;
-    if (fit) return fit.shipProfileId;
-    return charAssignments[charId] ?? (charAssignments as any)[String(charId)] ?? null;
+    return charAssignments[charId] ?? null;
   }
 
   function switchMode(m: Mode) {
+    onSetTheorySession(null);
+
     if (m === 'fleet') {
       setCheckedCharIds(new Set());
       onSetSessionFleet(null);
-    } else {
+    } else if (m === 'characters') {
       // auto-check all chars that have a selected fit or ship assignment
       const ids = characters
         .filter((c) => !!resolveCharShip(c.characterId))
         .map((c) => c.characterId);
       setCheckedCharIds(new Set(ids));
+    } else {
+      setCheckedCharIds(new Set());
+      onSetSessionFleet(null);
     }
     setMode(m);
   }
@@ -119,11 +196,7 @@ export default function OverviewTab({
     if (mode !== 'characters' || checkedCharIds.size === 0) return null;
     const entries = [...checkedCharIds]
       .map((charId) => {
-        const fits     = charFits[charId] ?? (charFits as any)[String(charId)] ?? [];
-        const selFitId = charSelectedFit[charId] ?? (charSelectedFit as any)[String(charId)];
-        const fit      = (selFitId ? fits.find((f: CharacterFit) => f.id === selFitId) : null) ?? fits[0] ?? null;
-        if (fit) return { shipProfileId: fit.shipProfileId, count: 1, charId };
-        const assigned = charAssignments[charId] ?? (charAssignments as any)[String(charId)];
+        const assigned = charAssignments[charId];
         return assigned ? { shipProfileId: assigned, count: 1, charId } : null;
       })
       .filter((e): e is NonNullable<typeof e> => e !== null);
@@ -135,7 +208,7 @@ export default function OverviewTab({
       entries,
       boost:   { active: false, cycleTimeReduction: 0, yieldBonus: 0, extraTurrets: 0, residueReduction: 0 },
     };
-  }, [mode, checkedCharIds, charSelectedFit, charFits]);
+  }, [mode, checkedCharIds, charAssignments]);
 
   // Lift session fleet up whenever it changes
   useEffect(() => {
@@ -160,7 +233,7 @@ export default function OverviewTab({
 
   // ── Stats for display ───────────────────────────────────────────────────────
   const activeFleet = fleets.find((f) => f.id === activeFleetId) ?? null;
-  const displayFleet = mode === 'fleet' ? activeFleet : ephemeralFleet;
+  const displayFleet = mode === 'fleet' ? activeFleet : mode === 'characters' ? ephemeralFleet : null;
   const stats = displayFleet ? computeFleetStats(displayFleet, ships, skillsMap, charImplants, charBoosters) : null;
   const shipCount = displayFleet?.entries.reduce((s, e) => s + e.count, 0) ?? 0;
 
@@ -187,8 +260,8 @@ export default function OverviewTab({
   }
 
   const totalVol      = parsed?.reduce((s, r) => s + r.volumeM3,  0) ?? 0;
-  // Total ISK from the EVE scanner's own price column (in-game estimated value)
   const totalScanISK  = parsed?.reduce((s, r) => s + r.priceISK, 0) ?? 0;
+  const scanType      = parsed ? detectScanType(parsed) : 'asteroids';
 
   // ── Ore snapshot: group by type, sum ISK + time columns ─────────────────────
   const oreSnapshot = useMemo(() => {
@@ -219,6 +292,7 @@ export default function OverviewTab({
       };
     });
   }, [parsed, marketPrices, stats]);
+
 
   const sortedSnapshot = useMemo(() => {
     const r = [...oreSnapshot];
@@ -252,7 +326,24 @@ export default function OverviewTab({
             <span className="tab-count">{characters.length}</span>
           )}
         </button>
+        <button
+          className={`overview-mode-btn ${mode === 'theorycrafting' ? 'active' : ''}`}
+          onClick={() => switchMode('theorycrafting')}
+        >
+          Theorycraft
+        </button>
       </div>
+
+      {mode === 'theorycrafting' && (
+        <TheoryCraftingTab
+          ships={ships}
+          theoryChars={theoryChars}
+          theoryBooster={theoryBooster}
+          onUpdateChars={onSetTheoryChars}
+          onUpdateBooster={onSetTheoryBooster}
+          onSetTheorySession={onSetTheorySession}
+        />
+      )}
 
       {/* ── Fleet mode ─────────────────────────────────────────────────── */}
       {mode === 'fleet' && (
@@ -284,12 +375,15 @@ export default function OverviewTab({
           ) : (
             <div className="overview-char-list">
               {characters.map((c) => {
-                const cid         = c.characterId;
-                const shipId      = resolveCharShip(cid);
-                const hasFit      = !!shipId;
-                const checked     = checkedCharIds.has(cid);
-                const shipProfile = shipId ? ships.find(s => s.id === shipId) : null;
-                const displayName = shipProfile?.name ?? '';
+                const cid          = c.characterId;
+                const shipId       = resolveCharShip(cid);
+                const hasFit       = !!shipId;
+                const checked      = checkedCharIds.has(cid);
+                const shipProfile  = shipId ? ships.find(s => s.id === shipId) : null;
+                const displayName  = shipProfile?.name ?? '';
+                const charSkills   = skillsMap[cid]?.skills;
+                const skillWarnings = getMissingSkillWarnings(shipProfile, charSkills);
+                const compatible   = parsed ? canMineResource(shipProfile, scanType) : null;
 
                 return (
                   <label
@@ -314,9 +408,29 @@ export default function OverviewTab({
                       {hasFit ? (
                         <span className="overview-char-fit">
                           {displayName}
+                          {/* Resource compatibility badge — only when a scan is loaded */}
+                          {compatible === false && (
+                            <span className="char-badge char-badge-mismatch" title={`Ship modules don't match ${scanType}`}>
+                              ✕ wrong module
+                            </span>
+                          )}
+                          {compatible === true && skillWarnings.length === 0 && (
+                            <span className="char-badge char-badge-ok" title="Ship can mine this resource">
+                              ✓
+                            </span>
+                          )}
+                          {/* Missing skill warnings — always shown when skills are loaded */}
+                          {skillWarnings.length > 0 && (
+                            <span
+                              className="char-badge char-badge-warn"
+                              title={skillWarnings.join('\n')}
+                            >
+                              ⚠ {skillWarnings.length === 1 ? skillWarnings[0].split(' ')[1] : `${skillWarnings.length} skills`}
+                            </span>
+                          )}
                         </span>
                       ) : (
-                        <span className="overview-char-nofit-hint">no fit selected</span>
+                        <span className="overview-char-nofit-hint">no ship assigned</span>
                       )}
                     </span>
                   </label>
@@ -328,7 +442,7 @@ export default function OverviewTab({
       )}
 
       {/* ── Fleet stats chips (shown in both modes) ─────────────────────── */}
-      {stats && shipCount > 0 && (
+      {mode !== 'theorycrafting' && stats && shipCount > 0 && (
         <div className="overview-stat-row">
           <div className="overview-stat-chip">
             <span className="stat-label">Ships</span>
@@ -353,12 +467,13 @@ export default function OverviewTab({
       )}
 
       {/* ── Survey scan ───────────────────────────────────────────────── */}
+      {mode !== 'theorycrafting' && (
       <div className="overview-section">
         <div className="overview-section-label">
           Survey Scan
           {parsed && (
             <span className="scan-summary" style={{ marginLeft: 8 }}>
-              {parsed.length} asteroids &nbsp;·&nbsp; {formatVolume(totalVol)}
+              {parsed.length} {scanType} &nbsp;·&nbsp; {formatVolume(totalVol)}
               {totalScanISK > 0 && (
                 <span className="scan-summary-isk"> · {formatISK(totalScanISK)}</span>
               )}
@@ -406,9 +521,10 @@ export default function OverviewTab({
           >Clear</button>
         </div>
       </div>
+      )}
 
       {/* ── Ore value snapshot ──────────────────────────────────────────── */}
-      {oreSnapshot.length > 0 && (
+      {mode !== 'theorycrafting' && oreSnapshot.length > 0 && (
         <div className="overview-section ore-snapshot">
           <div className="overview-section-label">Ore Value Snapshot</div>
           <table className="ore-snapshot-table">
@@ -419,14 +535,15 @@ export default function OverviewTab({
                 <SnapTh col="timeSeconds"   active={snapSort} dir={snapDir} onSort={handleSnapSort} className="snap-col-isk">Time</SnapTh>
                 <SnapTh col="scanISK"       active={snapSort} dir={snapDir} onSort={handleSnapSort} className="snap-col-isk">Scan</SnapTh>
                 <SnapTh col="jitaISK"       active={snapSort} dir={snapDir} onSort={handleSnapSort} className="snap-col-isk">Jita</SnapTh>
-                <SnapTh col="compressedISK" active={snapSort} dir={snapDir} onSort={handleSnapSort} className="snap-col-isk">Comp.</SnapTh>
                 <SnapTh col="volumeM3"      active={snapSort} dir={snapDir} onSort={handleSnapSort} className="snap-col-isk">Vol.</SnapTh>
               </tr>
             </thead>
             <tbody>
               {sortedSnapshot.map((row) => (
                 <tr key={row.name}>
-                  <td className="snap-ore-name">{row.name}</td>
+                  <td className="snap-ore-name" title={row.name}>
+                    <span className="snap-ore-name-text">{row.name}</span>
+                  </td>
                   <td className="snap-col-isk">
                     {pricesLoading
                       ? <span className="price-loading-cell">…</span>
@@ -450,13 +567,6 @@ export default function OverviewTab({
                       : row.jitaISK > 0
                         ? <span className="price-jita">{formatISK(row.jitaISK)}</span>
                         : <span className="price-unknown">—</span>}
-                  </td>
-                  <td className="snap-col-isk">
-                    {pricesLoading
-                      ? <span className="price-loading-cell">…</span>
-                      : row.compressedISK > 0
-                        ? <span className="price-jita">{formatISK(row.compressedISK)}</span>
-                        : <span className="price-unknown">?</span>}
                   </td>
                   <td className="snap-col-isk">
                     <span

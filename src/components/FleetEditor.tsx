@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import type { FleetProfile, FleetEntry, FleetBoost, ShipProfile } from '../types';
 import type { StoredAuth } from '../services/esi/types';
-import type { CharacterFit } from '../types';
 
 interface Props {
   initial?: FleetProfile;
@@ -10,8 +9,7 @@ interface Props {
   onCancel: () => void;
   // optional character context (for "Add from Character" section)
   characters?:      StoredAuth[];
-  charFits?:        Record<number, CharacterFit[]>;
-  charSelectedFit?: Record<number, string>;
+  charAssignments?: Record<number, string>;
 }
 
 const DEFAULT_BOOST: FleetBoost = {
@@ -24,7 +22,7 @@ const DEFAULT_BOOST: FleetBoost = {
 
 export default function FleetEditor({
   initial, shipProfiles, onSave, onCancel,
-  characters = [], charFits = {}, charSelectedFit = {},
+  characters = [], charAssignments = {},
 }: Props) {
   const [name,    setName]    = useState(initial?.name ?? '');
   const [entries, setEntries] = useState<FleetEntry[]>(initial?.entries ?? []);
@@ -41,17 +39,15 @@ export default function FleetEditor({
   }
 
   function addCharEntry(charId: number) {
-    const selFitId = charSelectedFit[charId];
-    const fit = (charFits[charId] ?? []).find((f: CharacterFit) => f.id === selFitId);
-    if (!fit) return;
-    setEntries((prev) => [...prev, { shipProfileId: fit.shipProfileId, count: 1, charId }]);
+    const shipId = charAssignments[charId];
+    if (!shipId) return;
+    setEntries((prev) => [...prev, { shipProfileId: shipId, count: 1, charId }]);
   }
 
   function updateEntry(index: number, patch: Partial<FleetEntry>) {
     setEntries((prev) => prev.map((e, i) => (i === index ? { ...e, ...patch } : e)));
   }
 
-  // Always reads latest count from state (avoids stale-closure on rapid clicks)
   function stepCount(index: number, delta: number) {
     setEntries((prev) => prev.map((e, i) =>
       i === index ? { ...e, count: Math.max(1, e.count + delta) } : e
@@ -97,11 +93,8 @@ export default function FleetEditor({
 
   const noShips = shipProfiles.length === 0;
 
-  // Characters that have a selected fit (can be added to fleet)
-  const addableChars = characters.filter((c) => {
-    const selFitId = charSelectedFit[c.characterId];
-    return selFitId && (charFits[c.characterId] ?? []).some((f: CharacterFit) => f.id === selFitId);
-  });
+  // Characters that have a ship assigned
+  const addableChars = characters.filter((c) => !!charAssignments[c.characterId]);
 
   return (
     <form className="profile-form" onSubmit={handleSubmit}>
@@ -124,7 +117,6 @@ export default function FleetEditor({
         const shipProfile = shipProfiles.find((s) => s.id === entry.shipProfileId);
 
         if (isCharEntry) {
-          // Character-linked entry: portrait + name + ship, count locked at 1
           return (
             <div key={i} className="fleet-entry-row fleet-entry-char">
               {char && (
@@ -152,7 +144,6 @@ export default function FleetEditor({
           );
         }
 
-        // Regular ship-profile entry
         return (
           <div key={i} className="fleet-entry-row">
             <select
@@ -203,9 +194,8 @@ export default function FleetEditor({
           <div className="char-entry-section-label">Add Character</div>
           <div className="char-pick-grid">
             {addableChars.map((c) => {
-              const selFitId  = charSelectedFit[c.characterId];
-              const fit       = (charFits[c.characterId] ?? []).find((f: CharacterFit) => f.id === selFitId);
-              const shipName  = fit ? (shipProfiles.find((s) => s.id === fit.shipProfileId)?.name ?? fit.name) : '';
+              const shipId   = charAssignments[c.characterId];
+              const shipName = shipId ? (shipProfiles.find((s) => s.id === shipId)?.name ?? '') : '';
               const alreadyIn = entries.some((e) => e.charId === c.characterId);
 
               return (

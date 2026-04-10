@@ -2,9 +2,10 @@ import { lookupModule } from '../data/miningModules';
 import type { ModuleStats } from '../data/miningModules';
 
 export interface ParsedModule {
-  name: string;
+  name:     string;
   quantity: number;
-  stats: ModuleStats | null;  // null = not a recognized mining module
+  stats:    ModuleStats | null;  // null = not a recognized mining module
+  charge:   string;              // loaded crystal/charge name, e.g. "Bistot Mining Crystal II"
 }
 
 export interface ParsedFit {
@@ -22,7 +23,7 @@ export interface ParsedFit {
  *   [Ship Type, Fit Name]
  *   <blank line separates slot groups>
  *   Module Name
- *   Module Name, Charge Name   ← strip after comma
+ *   Module Name, Charge Name   ← charge/crystal after comma
  *   Drone Name x5              ← quantity suffix
  */
 export function parseEFT(text: string): ParsedFit {
@@ -56,8 +57,13 @@ export function parseEFT(text: string): ParsedFit {
 
     // Parse quantity suffix: "Drone Name x5" → name="Drone Name", qty=5
     const qtyMatch = raw.match(/^(.+?)\s+x(\d+)\s*$/i);
-    const name     = (qtyMatch ? qtyMatch[1] : raw).split(',')[0].trim();
-    const qty      = qtyMatch ? parseInt(qtyMatch[2]) : 1;
+    const withoutQty = qtyMatch ? qtyMatch[1] : raw;
+    const qty        = qtyMatch ? parseInt(qtyMatch[2]) : 1;
+
+    // Split module name from charge: "Modulated Strip Miner II, Bistot Mining Crystal II"
+    const commaIdx = withoutQty.indexOf(',');
+    const name     = (commaIdx !== -1 ? withoutQty.slice(0, commaIdx) : withoutQty).trim();
+    const charge   = (commaIdx !== -1 ? withoutQty.slice(commaIdx + 1) : '').trim();
 
     if (!name) continue;
 
@@ -67,14 +73,12 @@ export function parseEFT(text: string): ParsedFit {
       continue;
     }
 
-    const parsed: ParsedModule = { name, quantity: qty, stats };
+    const parsed: ParsedModule = { name, quantity: qty, stats, charge };
     if (stats.isDrone) {
-      // Merge same drone types
       const existing = drones.find((d) => d.name.toLowerCase() === name.toLowerCase());
       if (existing) existing.quantity += qty;
       else drones.push(parsed);
     } else {
-      // Merge same turret types
       const existing = turrets.find((t) => t.name.toLowerCase() === name.toLowerCase());
       if (existing) existing.quantity += qty;
       else turrets.push(parsed);

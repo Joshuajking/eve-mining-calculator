@@ -1,21 +1,11 @@
 import { useState, useCallback } from 'react';
 import type { StoredAuth, StoredSkills } from '../services/esi/types';
-import type { ShipProfile, FleetProfile, CharacterFit } from '../types';
+import type { ShipProfile, FleetProfile } from '../types';
 import { SKILL_IDS } from '../data/skillIds';
 import { MINING_IMPLANT_BADGE, SLOT7_IDS, SLOT10_IDS } from '../data/miningImplants';
 import { startLogin } from '../services/esi/auth';
-import FitImporter from './FitImporter';
 import CharacterConfigModal from './CharacterConfigModal';
 import { TrashIcon } from './Icons';
-
-// ── Default base form passed to FitImporter ───────────────────────────────────
-const BLANK_FORM: Omit<ShipProfile, 'id'> = {
-  name: '', shipType: '', cargoSize: 10000,
-  residueChance: 27.2, critChance: 100, critBonusYield: 288,
-  turretsEnabled: true,  turretsPerShip: 3, yieldPerTurret: 500, turretCycle: 180,
-  dronesEnabled:  false, droneCount: 5,     yieldPerDrone:  50,  droneCycle:  60,
-  droneResidueChance: 0, droneResidueVolumeMultiplier: 0,
-};
 
 // ── Props ─────────────────────────────────────────────────────────────────────
 interface Props {
@@ -25,13 +15,8 @@ interface Props {
   charBoosters:      Record<number, number>;
   ships:             ShipProfile[];
   assignments:       Record<number, string>;
-  charFits:          Record<number, CharacterFit[]>;
-  charSelectedFit:   Record<number, string>;
   onLogout:          (id: number) => void;
   onAssign:          (charId: number, shipProfileId: string) => void;
-  onAddCharFit:      (charId: number, fit: CharacterFit, ship: ShipProfile) => void;
-  onRemoveCharFit:   (charId: number, fitId: string) => void;
-  onSelectCharFit:   (charId: number, fitId: string) => void;
   onAddFleet:        (f: FleetProfile) => void;
   onSetCharImplants:  (charId: number, implants: number[]) => void;
   onSetBooster:       (charId: number, pct: number) => void;
@@ -54,12 +39,12 @@ function skillSummary(skills: StoredSkills | undefined): string {
   return parts.length ? parts.join(' · ') : 'No mining skills';
 }
 
-function yieldSummary(p: Omit<ShipProfile, 'id'>): string {
+function shipSummary(ship: ShipProfile): string {
   const parts: string[] = [];
-  if (p.turretsEnabled && p.turretsPerShip > 0)
-    parts.push(`${p.turretsPerShip}× ${p.yieldPerTurret.toFixed(0)} m³/cycle`);
-  if (p.dronesEnabled && p.droneCount > 0)
-    parts.push(`${p.droneCount} drones`);
+  if (ship.turretsEnabled && ship.turretsPerShip > 0)
+    parts.push(`${ship.turretsPerShip} turret${ship.turretsPerShip !== 1 ? 's' : ''}`);
+  if (ship.dronesEnabled && ship.droneCount > 0)
+    parts.push(`${ship.droneCount} drone${ship.droneCount !== 1 ? 's' : ''}`);
   return parts.join(' + ') || '—';
 }
 
@@ -67,15 +52,12 @@ function yieldSummary(p: Omit<ShipProfile, 'id'>): string {
 export default function CharacterManager({
   characters, skillsMap, charImplants, charBoosters,
   ships, assignments,
-  charFits, charSelectedFit,
-  onLogout, onAssign,
-  onAddCharFit, onRemoveCharFit, onSelectCharFit, onAddFleet,
+  onLogout, onAssign, onAddFleet,
   onSetCharImplants, onSetBooster, onRefreshAllSkills,
 }: Props) {
-  const [importingCharId, setImportingCharId] = useState<number | null>(null);
-  const [configCharId,    setConfigCharId]    = useState<number | null>(null);
-  const [refreshing,      setRefreshing]      = useState(false);
-  const [refreshError,    setRefreshError]    = useState<string | null>(null);
+  const [configCharId, setConfigCharId] = useState<number | null>(null);
+  const [refreshing,   setRefreshing]   = useState(false);
+  const [refreshError, setRefreshError] = useState<string | null>(null);
 
   const handleRefreshAll = useCallback(async () => {
     setRefreshing(true);
@@ -89,34 +71,26 @@ export default function CharacterManager({
     }
   }, [onRefreshAllSkills]);
 
-  const importingChar   = importingCharId !== null
-    ? characters.find(c => c.characterId === importingCharId) ?? null
-    : null;
-  const importingSkills = importingCharId !== null
-    ? (skillsMap[importingCharId] ?? null)
-    : null;
-
   const configChar = configCharId !== null
     ? characters.find(c => c.characterId === configCharId) ?? null
     : null;
 
-  // ── Build fleet from selected fits ─────────────────────────────────────────
+  // ── Build fleet from assigned ships ────────────────────────────────────────
   function handleBuildFleet() {
     const entries = characters
       .map(c => {
-        const selId = charSelectedFit[c.characterId];
-        const fit   = (charFits[c.characterId] ?? []).find(f => f.id === selId);
-        return fit ? { shipProfileId: fit.shipProfileId, count: 1, charId: c.characterId } : null;
+        const shipId = assignments[c.characterId];
+        return shipId ? { shipProfileId: shipId, count: 1, charId: c.characterId } : null;
       })
       .filter((e): e is NonNullable<typeof e> => e !== null);
 
     if (entries.length === 0) {
-      alert('Select a fit for at least one character first.');
+      alert('Assign a ship to at least one character first.');
       return;
     }
 
     const names = characters
-      .filter(c => charSelectedFit[c.characterId])
+      .filter(c => !!assignments[c.characterId])
       .map(c => c.characterName.split(' ')[0]);
 
     const fleet: FleetProfile = {
@@ -126,26 +100,6 @@ export default function CharacterManager({
       boost: { active: false, cycleTimeReduction: 0, yieldBonus: 0, extraTurrets: 0, residueReduction: 0 },
     };
     onAddFleet(fleet);
-  }
-
-  // ── FitImporter apply callback ──────────────────────────────────────────────
-  function handleFitApply(charId: number, charName: string, updated: Omit<ShipProfile, 'id'>) {
-    const firstName      = charName.split(' ')[0];
-    const shipType       = updated.shipType || 'Ship';
-    const existingCount  = (charFits[charId] ?? []).filter(f => f.shipType === shipType).length;
-    const suffix         = existingCount > 0 ? ` #${existingCount + 1}` : '';
-    const profileName    = `${firstName}'s ${shipType}${suffix}`;
-    const profileId      = crypto.randomUUID();
-    const fitId          = crypto.randomUUID();
-
-    const newShip: ShipProfile = { ...updated, id: profileId, name: profileName };
-    const newFit: CharacterFit = {
-      id: fitId, name: profileName, shipType,
-      eftText: '', shipProfileId: profileId, createdAt: Date.now(),
-    };
-
-    onAddCharFit(charId, newFit, newShip);
-    setImportingCharId(null);
   }
 
   // ── Empty state ─────────────────────────────────────────────────────────────
@@ -158,20 +112,10 @@ export default function CharacterManager({
     );
   }
 
-  const anySelected = characters.some(c => !!charSelectedFit[c.characterId]);
+  const anyAssigned = characters.some(c => !!assignments[c.characterId]);
 
   return (
     <div>
-      {/* FitImporter modal */}
-      {importingCharId !== null && importingChar && importingSkills && (
-        <FitImporter
-          skills={importingSkills}
-          currentForm={{ ...BLANK_FORM }}
-          onApply={(updated) => handleFitApply(importingCharId, importingChar.characterName, updated)}
-          onClose={() => setImportingCharId(null)}
-        />
-      )}
-
       {/* Character config modal */}
       {configCharId !== null && configChar && (
         <CharacterConfigModal
@@ -182,6 +126,7 @@ export default function CharacterManager({
           onClose={() => setConfigCharId(null)}
           onSetImplants={(imp) => onSetCharImplants(configCharId, imp)}
           onSetBooster={(pct) => onSetBooster(configCharId, pct)}
+          assignedShipProfile={ships.find(s => s.id === assignments[configCharId])}
         />
       )}
 
@@ -191,9 +136,9 @@ export default function CharacterManager({
           {characters.length} character{characters.length !== 1 ? 's' : ''}
         </span>
         <div style={{ display: 'flex', gap: 6 }}>
-          {anySelected && (
+          {anyAssigned && (
             <button className="btn btn-primary btn-sm" onClick={handleBuildFleet}
-              title="Create a fleet using each character's selected fit">
+              title="Create a fleet using each character's assigned ship">
               ⚡ Build Fleet
             </button>
           )}
@@ -222,23 +167,18 @@ export default function CharacterManager({
       {/* Character cards */}
       {characters.map((c) => {
         const skills   = skillsMap[c.characterId];
-        const fits     = charFits[c.characterId] ?? [];
-        const selFitId = charSelectedFit[c.characterId] ?? '';
-
-        // Config badges shown on card
-        const activeImplants = charImplants[c.characterId] ?? [];
-        const ALL_IMPLANT_IDS = [...SLOT7_IDS, ...SLOT10_IDS];
-        const activeImplantIds = ALL_IMPLANT_IDS.filter(id => activeImplants.includes(id));
-        const boosterPct     = charBoosters[c.characterId] ?? 0;
-
-        // legacy assignment fallback
-        const assigned     = assignments[c.characterId] ?? '';
+        const assigned = assignments[c.characterId] ?? '';
         const assignedShip = ships.find(s => s.id === assigned);
+
+        const activeImplants   = charImplants[c.characterId] ?? [];
+        const ALL_IMPLANT_IDS  = [...SLOT7_IDS, ...SLOT10_IDS];
+        const activeImplantIds = ALL_IMPLANT_IDS.filter(id => activeImplants.includes(id));
+        const boosterPct       = charBoosters[c.characterId] ?? 0;
 
         return (
           <div key={c.characterId} className="char-card">
 
-            {/* ── Header row: portrait + info (clickable) + action buttons ── */}
+            {/* ── Header row ──────────────────────────────────────────────── */}
             <div className="char-card-header">
               <div
                 className="char-card-clickable"
@@ -274,10 +214,10 @@ export default function CharacterManager({
               <div className="char-card-actions">
                 <button
                   className="btn-icon btn-icon-del"
-                  title={`Remove ${c.characterName} and all their saved fits`}
+                  title={`Remove ${c.characterName}`}
                   onClick={(e) => {
                     e.stopPropagation();
-                    if (confirm(`Remove "${c.characterName}" and all their saved fits?`)) onLogout(c.characterId);
+                    if (confirm(`Remove "${c.characterName}"?`)) onLogout(c.characterId);
                   }}
                 >
                   <TrashIcon />
@@ -285,84 +225,28 @@ export default function CharacterManager({
               </div>
             </div>
 
-            {/* ── Fits list ─────────────────────────────────────────────── */}
-            {fits.length > 0 && (
-              <div className="char-fits-list">
-                {fits.map((fit) => {
-                  const profile    = ships.find(s => s.id === fit.shipProfileId);
-                  const isSelected = fit.id === selFitId;
-                  return (
-                    <div
-                      key={fit.id}
-                      className={`char-fit-row ${isSelected ? 'char-fit-selected' : ''}`}
-                      onClick={() => onSelectCharFit(c.characterId, fit.id)}
-                    >
-                      <input
-                        type="radio"
-                        name={`fit-select-${c.characterId}`}
-                        checked={isSelected}
-                        onChange={() => onSelectCharFit(c.characterId, fit.id)}
-                        className="char-fit-radio"
-                      />
-                      <div className="char-fit-info">
-                        <span className="char-fit-name">
-                          {ships.find(s => s.id === fit.shipProfileId)?.name ?? fit.name}
-                        </span>
-                        {profile && <span className="char-fit-stats">{yieldSummary(profile)}</span>}
-                        {!profile && <span className="char-fit-stats char-fit-missing">profile deleted</span>}
-                      </div>
-                      <button
-                        className="btn btn-danger btn-sm char-fit-del"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          if (confirm(`Remove fit "${fit.name}"?`)) onRemoveCharFit(c.characterId, fit.id);
-                        }}
-                        title="Remove this fit"
-                      >✕</button>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-
-            {/* ── Import Fit / ship assign ───────────────────────────────── */}
-            {skills ? (
-              <button
-                className="btn btn-eve btn-sm char-import-fit-btn"
-                onClick={() => setImportingCharId(c.characterId)}
-                title={`Paste EFT fit — ${c.characterName}'s skills will be applied`}
+            {/* ── Ship assignment ──────────────────────────────────────────── */}
+            <div className="char-card-assign">
+              <label className="char-assign-label">Assigned Ship</label>
+              <select
+                className="char-ship-select"
+                value={assigned}
+                onChange={(e) => onAssign(c.characterId, e.target.value)}
               >
-                ⬇ {fits.length === 0 ? 'Import Fit' : '+ Add Another Fit'}
-              </button>
-            ) : (
-              <span className="char-no-skills-hint">Log in via ESI to import fits</span>
-            )}
+                <option value="">— unassigned —</option>
+                {ships.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}{s.shipType ? ` (${s.shipType})` : ''}
+                  </option>
+                ))}
+              </select>
+              {assignedShip ? (
+                <span className="char-assign-summary">{shipSummary(assignedShip)}</span>
+              ) : (
+                <span className="char-no-skills-hint">Assign a ship from the Ships tab to use this character</span>
+              )}
+            </div>
 
-            {fits.length === 0 && (
-              <div className="char-card-assign">
-                <label htmlFor={`assign-${c.characterId}`}>Ship profile:</label>
-                <select
-                  id={`assign-${c.characterId}`}
-                  className="char-ship-select"
-                  value={assigned}
-                  onChange={(e) => onAssign(c.characterId, e.target.value)}
-                >
-                  <option value="">— unassigned —</option>
-                  {ships.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name}{s.shipType ? ` (${s.shipType})` : ''}
-                    </option>
-                  ))}
-                </select>
-                {assignedShip && (
-                  <span style={{ fontSize: 10, color: 'var(--text-secondary)', whiteSpace: 'nowrap' }}>
-                    {assignedShip.turretsEnabled ? `${assignedShip.turretsPerShip}T` : ''}
-                    {assignedShip.turretsEnabled && assignedShip.dronesEnabled ? '+' : ''}
-                    {assignedShip.dronesEnabled ? `${assignedShip.droneCount}D` : ''}
-                  </span>
-                )}
-              </div>
-            )}
           </div>
         );
       })}

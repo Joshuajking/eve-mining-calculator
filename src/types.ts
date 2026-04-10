@@ -54,20 +54,6 @@ export interface FleetProfile {
   boost: FleetBoost;
 }
 
-// ── Character fits ────────────────────────────────────────────────────────────
-// A saved EFT fit imported for a specific character.
-// The ship profile is pre-calculated with that character's skills and stored
-// as a full ShipProfile; this record keeps the original EFT text for reference.
-
-export interface CharacterFit {
-  id: string;
-  name: string;          // e.g. "Aldric's Hulk"
-  shipType: string;      // ship hull name
-  eftText: string;       // original pasted EFT text
-  shipProfileId: string; // ID of the ShipProfile created from this fit
-  createdAt: number;     // ms timestamp
-}
-
 // ── Computed results ──────────────────────────────────────────────────────────
 
 export interface GroupStat {
@@ -100,4 +86,32 @@ export interface MiningResult {
   asteroid: AsteroidRow;
   timeSeconds: number;
   percentOfField: number;
+}
+
+// ── Theorycrafting ────────────────────────────────────────────────────────────
+
+/** A manually-configured character for theorycrafting (no ESI required). */
+export interface TheoryChar {
+  id:            string;
+  name:          string;                   // user label, e.g. "Max Hulk"
+  skills:        Record<number, number>;   // SKILL_IDS value → level 0–5 (all default 0)
+  shipProfileId: string | null;
+  count:         number;                   // 1–20 identical pilots
+  implants:      number[];                 // implant type IDs (same format as charImplants)
+  boosterPct:    number;                   // % mining booster (same format as charBoosters)
+}
+
+/** Fleet commander boost ship configuration for theorycrafting. */
+export interface TheoryBooster {
+  enabled:         boolean;
+  shipType:        'none' | 'porpoise' | 'orca' | 'rorqual';
+  /** Which burst module is fitted. Determines effect type (yield vs residue) and base strength. */
+  burstModule:     'none' | 'optim_i' | 'optim_ii' | 'effic_i' | 'effic_ii';
+  /** Burst launcher tier. Burst II applies ×1.25 to charge effect vs Burst I. */
+  launcherTier:    'i' | 'ii';
+  /** Industrial Core fitted to the boost ship — adds multiplicative burst strength bonus. */
+  industrialCore:  'none' | 'medium_i' | 'medium_ii' | 'large_i' | 'large_ii' | 'capital_i' | 'capital_ii';
+  mindlinkSlotted: boolean;           // +25% burst strength (Foreman Mindlink)
+  /** Booster pilot's relevant skills. Burst strength scales with the hull skill (ICS or CIS). */
+  skills:          Record<number, number>;  // SKILL_IDS value → level 0–5
 }

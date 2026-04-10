@@ -44,6 +44,14 @@ export const SLOT10_IDS = [
   22559, 43775,          // Mindlinks    — foreman burst
 ] as const;
 
+// ── Type sets ─────────────────────────────────────────────────────────────────
+
+/** Implants that boost ore yield (Michi's + Highwall MX series). */
+export const ORE_IMPLANT_IDS = [20700, 27102, 22534, 22535] as const;
+
+/** Implants that reduce ice cycle time (Yeti IH series). */
+export const ICE_IMPLANT_IDS = [27103, 22570, 22571] as const;
+
 // ── Display names (pill buttons) ─────────────────────────────────────────────
 
 /** Full name shown in the implant selector pills. */
@@ -88,4 +96,46 @@ export function getImplantYieldMult(implantTypeIds: number[]): number {
   return implantTypeIds.reduce((mult, id) => {
     return MINING_IMPLANTS[id] ? mult * MINING_IMPLANTS[id] : mult;
   }, 1.0);
+}
+
+/**
+ * Returns the ore yield multiplier from ore-specific implants only
+ * (Michi's Excavation + Highwall MX series). Yeti ice implants and Mindlinks are ignored.
+ */
+export function getOreImplantMult(ids: number[]): number {
+  return ids.reduce((m, id) => {
+    return (ORE_IMPLANT_IDS as readonly number[]).includes(id) && MINING_IMPLANTS[id]
+      ? m * MINING_IMPLANTS[id]
+      : m;
+  }, 1.0);
+}
+
+/**
+ * Returns the ice cycle-time reduction multiplier from ice-specific implants only
+ * (Yeti IH series). Ore implants and Mindlinks are ignored.
+ *
+ * Yeti implants are stored in MINING_IMPLANTS as 1/(1−pct) effective-yield equivalents
+ * (e.g. −5% cycle → 1/0.95). For iceCycleMult we need the cycle TIME factor (0.95),
+ * so we invert: cycle factor = 1 / stored value.
+ */
+export function getIceCycleImplantMult(ids: number[]): number {
+  return ids.reduce((m, id) => {
+    return (ICE_IMPLANT_IDS as readonly number[]).includes(id) && MINING_IMPLANTS[id]
+      ? m * (1 / MINING_IMPLANTS[id])   // invert: 1/(1/0.95) = 0.95
+      : m;
+  }, 1.0);
+}
+
+/**
+ * Returns the mining category of an implant for UI filtering.
+ * 'ore'     — Michi's + Highwall MX (boost ore yield)
+ * 'ice'     — Yeti IH (reduce ice cycle time)
+ * 'foreman' — Mindlinks (fleet-level burst effect, neutral to individual yield)
+ * null      — unknown / not a mining implant
+ */
+export function getImplantMiningType(id: number): 'ore' | 'ice' | 'foreman' | null {
+  if ((ORE_IMPLANT_IDS as readonly number[]).includes(id)) return 'ore';
+  if ((ICE_IMPLANT_IDS as readonly number[]).includes(id)) return 'ice';
+  if (id === 22559 || id === 43775) return 'foreman';
+  return null;
 }

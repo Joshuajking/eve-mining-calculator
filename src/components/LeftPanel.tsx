@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { ShipProfile, FleetProfile, CharacterFit, AsteroidRow } from '../types';
+import type { ShipProfile, FleetProfile, AsteroidRow, TheoryChar, TheoryBooster } from '../types';
 import type { StoredAuth, StoredSkills } from '../services/esi/types';
 import ShipProfileManager from './ShipProfileManager';
 import FleetManager from './FleetManager';
@@ -11,14 +11,11 @@ interface Props {
   ships:              ShipProfile[];
   fleets:             FleetProfile[];
   activeFleetId:      string | null;
-  esiSkills:          StoredSkills | null;
   characters:         StoredAuth[];
   skillsMap:          Record<number, StoredSkills>;
   charImplants:     Record<number, number[]>;
   charBoosters:     Record<number, number>;
   charAssignments:    Record<number, string>;
-  charFits:           Record<number, CharacterFit[]>;
-  charSelectedFit:    Record<number, string>;
   // fleet actions
   onSelectFleet:      (id: string) => void;
   onAddFleet:         (f: FleetProfile) => void;
@@ -31,9 +28,6 @@ interface Props {
   // character actions
   onLogoutChar:       (id: number) => void;
   onAssignShip:       (charId: number, shipId: string) => void;
-  onAddCharFit:       (charId: number, fit: CharacterFit, ship: ShipProfile) => void;
-  onRemoveCharFit:    (charId: number, fitId: string) => void;
-  onSelectCharFit:    (charId: number, fitId: string) => void;
   onAddFleetFromChar:  (f: FleetProfile) => void;
   onSetCharImplants:   (charId: number, implants: number[]) => void;
   onSetBooster:        (charId: number, pct: number) => void;
@@ -45,6 +39,18 @@ interface Props {
   // market prices (passed to Overview tab for ore snapshot)
   marketPrices:       Record<number, number>;
   pricesLoading:      boolean;
+  // theorycrafting
+  theoryChars:          TheoryChar[];
+  theoryBooster:        TheoryBooster;
+  asteroids:            AsteroidRow[];
+  onSetTheoryChars:     (chars: TheoryChar[]) => void;
+  onSetTheoryBooster:   (booster: TheoryBooster) => void;
+  onSetTheorySession:   (session: {
+    fleet:     import('../types').FleetProfile;
+    skillsMap: Record<number, StoredSkills>;
+    implants:  Record<number, number[]>;
+    boosters:  Record<number, number>;
+  } | null) => void;
 }
 
 type Tab = 'overview' | 'ships' | 'fleets' | 'characters';
@@ -76,7 +82,7 @@ export default function LeftPanel(props: Props) {
           Ships
           <span className="tab-count">{props.ships.length}</span>
         </button>
-        <button className={`tab-btn ${tab === 'fleets'      ? 'active' : ''}`} onClick={() => handleSetTab('fleets')}>
+        <button className={`tab-btn ${tab === 'fleets'           ? 'active' : ''}`} onClick={() => handleSetTab('fleets')}>
           Fleets
           <span className="tab-count">{props.fleets.length}</span>
         </button>
@@ -90,8 +96,6 @@ export default function LeftPanel(props: Props) {
             activeFleetId={props.activeFleetId}
             onSelectFleet={props.onSelectFleet}
             characters={props.characters}
-            charFits={props.charFits}
-            charSelectedFit={props.charSelectedFit}
             charAssignments={props.charAssignments}
             onSetSessionFleet={props.onSetSessionFleet}
             onParsed={props.onParsed}
@@ -100,13 +104,17 @@ export default function LeftPanel(props: Props) {
             skillsMap={props.skillsMap}
             charImplants={props.charImplants}
             charBoosters={props.charBoosters}
+            theoryChars={props.theoryChars}
+            theoryBooster={props.theoryBooster}
+            onSetTheoryChars={props.onSetTheoryChars}
+            onSetTheoryBooster={props.onSetTheoryBooster}
+            onSetTheorySession={props.onSetTheorySession}
           />
         )}
 
         {tab === 'ships' && (
           <ShipProfileManager
             ships={props.ships}
-            esiSkills={props.esiSkills}
             onAdd={props.onAddShip}
             onEdit={props.onEditShip}
             onDelete={props.onDeleteShip}
@@ -124,8 +132,7 @@ export default function LeftPanel(props: Props) {
             onDelete={props.onDeleteFleet}
             characters={props.characters}
             skillsMap={props.skillsMap}
-            charFits={props.charFits}
-            charSelectedFit={props.charSelectedFit}
+            charAssignments={props.charAssignments}
           />
         )}
 
@@ -137,19 +144,15 @@ export default function LeftPanel(props: Props) {
             charBoosters={props.charBoosters}
             ships={props.ships}
             assignments={props.charAssignments}
-            charFits={props.charFits}
-            charSelectedFit={props.charSelectedFit}
             onLogout={props.onLogoutChar}
             onAssign={props.onAssignShip}
-            onAddCharFit={props.onAddCharFit}
-            onRemoveCharFit={props.onRemoveCharFit}
-            onSelectCharFit={props.onSelectCharFit}
             onAddFleet={props.onAddFleetFromChar}
             onSetCharImplants={props.onSetCharImplants}
             onSetBooster={props.onSetBooster}
             onRefreshAllSkills={props.onRefreshAllSkills}
           />
         )}
+
       </div>
     </section>
   );

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { AsteroidRow } from '../types';
-import { parseScan } from '../utils/parseScan';
+import { parseScan, detectScanType } from '../utils/parseScan';
 import { formatVolume } from '../utils/calculations';
 
 interface Props {
@@ -35,7 +35,8 @@ export default function ScanInput({ onParsed }: Props) {
     onParsed([]);
   }
 
-  const totalVol = parsed?.reduce((s, r) => s + r.volumeM3, 0) ?? 0;
+  const totalVol   = parsed?.reduce((s, r) => s + r.volumeM3, 0) ?? 0;
+  const resourceLabel = parsed ? detectScanType(parsed) : 'asteroids';
 
   return (
     <section className="panel scan-panel">
@@ -43,14 +44,14 @@ export default function ScanInput({ onParsed }: Props) {
         <h2>Survey Scan</h2>
         {parsed && (
           <span className="scan-summary">
-            {parsed.length} asteroids &nbsp;·&nbsp; {formatVolume(totalVol)} total
+            {parsed.length} {resourceLabel} &nbsp;·&nbsp; {formatVolume(totalVol)} total
           </span>
         )}
       </div>
 
       <textarea
         className="scan-textarea"
-        placeholder="Paste survey scanner result here (Ctrl+A → Ctrl+C in Eve's scanner window)..."
+        placeholder={"Paste survey scanner result here (ore, ice, moon ore)…\n\nFor gas clouds, type one line per cloud:\n  Fullerite-C60  50000\n  Mykoserocin    12000"}
         value={text}
         onChange={(e) => setText(e.target.value)}
         onPaste={(e) => {

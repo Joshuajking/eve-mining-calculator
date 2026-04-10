@@ -1,25 +1,41 @@
 import type { ParsedFit } from './fitParser';
 import type { ShipProfile } from '../types';
 import { SKILL_IDS } from '../data/skillIds';
+import { getHullBonus } from '../data/shipHullBonuses';
+import { resolveResidueChance } from '../data/miningModules';
+
+const DEFAULT_CARGO = 10000; // fallback if ship type not in hull data
 
 export interface FitYieldPreview {
-  // Calculated field values (ready to spread into ShipProfile form)
-  shipType:          string;
+  // Identity
+  shipType: string;
+
+  // Cargo (from ship hull data)
+  cargoSize: number;
+
+  // Turrets
   turretsEnabled:    boolean;
   turretsPerShip:    number;
   yieldPerTurret:    number;   // skill-adjusted (or base if no skills)
   baseTurretYield:   number;   // raw module yield before skills
   turretCycle:       number;
-  turretModuleName?: string;   // e.g. "Modulated Strip Miner II"
-  dronesEnabled:     boolean;
-  droneCount:        number;
-  yieldPerDrone:     number;   // skill-adjusted (or base if no skills)
-  baseDroneYield:    number;   // raw drone yield before skills
-  droneCycle:        number;
-  droneModuleName?:  string;   // e.g. "Augmented Mining Drone"
+  turretModuleName?: string;
+  residueChance:     number;   // % — from module + crystal tier
+  critChance:        number;   // % — from module
+  critBonusYield:    number;   // % — from module
+
+  // Drones
+  dronesEnabled:                 boolean;
+  droneCount:                    number;
+  yieldPerDrone:                 number;
+  baseDroneYield:                number;
+  droneCycle:                    number;
+  droneModuleName?:              string;
+  droneResidueChance:            number;
+  droneResidueVolumeMultiplier:  number;
 
   // For display in the preview modal
-  turretSkillMult:  number;  // e.g. 1.5625
+  turretSkillMult:  number;
   droneSkillMult:   number;
   miningLevel:      number;
   astroLevel:       number;
@@ -29,7 +45,7 @@ export interface FitYieldPreview {
 
 /**
  * Given a parsed EFT fit and a skill map (skillId → level),
- * calculate the effective yield/drone/cycle values.
+ * calculate effective yields and extract all ship/module attributes.
  */
 export function yieldFromFit(
   fit: ParsedFit,
@@ -42,13 +58,14 @@ export function yieldFromFit(
   const droneInterfLevel = skill(SKILL_IDS.DroneInterfacing);
   const droneMiningLevel = skill(SKILL_IDS.MiningDroneOperation);
 
-  // Turret skill multiplier: Mining × Astrogeology
   const turretSkillMult = (1 + miningLevel * 0.05) * (1 + astroLevel * 0.05);
-  // Drone skill multiplier: Drone Interfacing × Mining Drone Operation
   const droneSkillMult  = (1 + droneInterfLevel * 0.10) * (1 + droneMiningLevel * 0.05);
 
-  // ── Turrets ──────────────────────────────────────────────────────────────
-  // Use the most common turret type found (first one, or most numerous)
+  // ── Cargo from hull data ──────────────────────────────────────────────────
+  const hull     = getHullBonus(fit.shipType);
+  const cargoSize = hull?.cargoM3 ?? DEFAULT_CARGO;
+
+  // ── Turrets ───────────────────────────────────────────────────────────────
   const primaryTurret  = fit.turrets.sort((a, b) => b.quantity - a.quantity)[0];
   const turretsEnabled = Boolean(primaryTurret?.stats);
   const turretsPerShip = primaryTurret?.quantity ?? 0;
@@ -56,7 +73,16 @@ export function yieldFromFit(
   const turretCycle    = primaryTurret?.stats?.cycleTime ?? 60;
   const yieldPerTurret = Math.round(baseYieldT * turretSkillMult * 100) / 100;
 
-  // ── Drones ───────────────────────────────────────────────────────────────
+  // Residue: module type + loaded crystal tier
+  const residueChance = primaryTurret?.stats
+    ? resolveResidueChance(primaryTurret.stats, primaryTurret.charge ?? '')
+    : 0;
+
+  // Crit: from module stats
+  const critChance     = primaryTurret?.stats?.critChance     ?? 0;
+  const critBonusYield = primaryTurret?.stats?.critBonusYield ?? 0;
+
+  // ── Drones ────────────────────────────────────────────────────────────────
   const primaryDrone  = fit.drones.sort((a, b) => b.quantity - a.quantity)[0];
   const dronesEnabled = Boolean(primaryDrone?.stats);
   const droneCount    = primaryDrone?.quantity ?? 0;
@@ -64,20 +90,30 @@ export function yieldFromFit(
   const droneCycle    = primaryDrone?.stats?.cycleTime ?? 60;
   const yieldPerDrone = Math.round(baseYieldD * droneSkillMult * 100) / 100;
 
+  // Drone residue: mining drones in EVE don't currently have residue
+  const droneResidueChance           = primaryDrone?.stats?.baseResidueChance ?? 0;
+  const droneResidueVolumeMultiplier = 0;
+
   return {
-    shipType:          fit.shipType,
+    shipType: fit.shipType,
+    cargoSize,
     turretsEnabled,
     turretsPerShip,
     yieldPerTurret,
-    baseTurretYield:   baseYieldT,
+    baseTurretYield:  baseYieldT,
     turretCycle,
-    turretModuleName:  primaryTurret?.name,
+    turretModuleName: primaryTurret?.name,
+    residueChance,
+    critChance,
+    critBonusYield,
     dronesEnabled,
     droneCount,
     yieldPerDrone,
-    baseDroneYield:    baseYieldD,
+    baseDroneYield:               baseYieldD,
     droneCycle,
-    droneModuleName:   primaryDrone?.name,
+    droneModuleName:              primaryDrone?.name,
+    droneResidueChance,
+    droneResidueVolumeMultiplier,
     turretSkillMult,
     droneSkillMult,
     miningLevel,
@@ -94,18 +130,24 @@ export function applyFitToProfile(
 ): Omit<ShipProfile, 'id'> {
   return {
     ...existing,
-    shipType:          preview.shipType || existing.shipType,
-    turretsEnabled:    preview.turretsEnabled,
-    turretsPerShip:    preview.turretsPerShip,
-    yieldPerTurret:    preview.yieldPerTurret,
-    baseTurretYield:   preview.baseTurretYield,
-    turretCycle:       preview.turretCycle,
-    turretModuleName:  preview.turretModuleName,
-    dronesEnabled:     preview.dronesEnabled,
-    droneCount:        preview.droneCount,
-    yieldPerDrone:     preview.yieldPerDrone,
-    baseDroneYield:    preview.baseDroneYield,
-    droneCycle:        preview.droneCycle,
-    droneModuleName:   preview.droneModuleName,
+    shipType:                      preview.shipType || existing.shipType,
+    cargoSize:                     preview.cargoSize,
+    residueChance:                 preview.residueChance,
+    critChance:                    preview.critChance,
+    critBonusYield:                preview.critBonusYield,
+    turretsEnabled:                preview.turretsEnabled,
+    turretsPerShip:                preview.turretsPerShip,
+    yieldPerTurret:                preview.yieldPerTurret,
+    baseTurretYield:               preview.baseTurretYield,
+    turretCycle:                   preview.turretCycle,
+    turretModuleName:              preview.turretModuleName,
+    dronesEnabled:                 preview.dronesEnabled,
+    droneCount:                    preview.droneCount,
+    yieldPerDrone:                 preview.yieldPerDrone,
+    baseDroneYield:                preview.baseDroneYield,
+    droneCycle:                    preview.droneCycle,
+    droneModuleName:               preview.droneModuleName,
+    droneResidueChance:            preview.droneResidueChance,
+    droneResidueVolumeMultiplier:  preview.droneResidueVolumeMultiplier,
   };
 }

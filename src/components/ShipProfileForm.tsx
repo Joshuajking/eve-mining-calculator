@@ -1,11 +1,9 @@
 import React, { useState } from 'react';
 import type { ShipProfile } from '../types';
-import type { StoredSkills } from '../services/esi/types';
 import FitImporter from './FitImporter';
 
 interface Props {
   initial?: ShipProfile;
-  esiSkills?: StoredSkills | null;
   onSave: (profile: ShipProfile) => void;
   onCancel: () => void;
 }
@@ -29,7 +27,7 @@ const DEFAULT: Omit<ShipProfile, 'id'> = {
   droneResidueVolumeMultiplier: 0,
 };
 
-export default function ShipProfileForm({ initial, esiSkills, onSave, onCancel }: Props) {
+export default function ShipProfileForm({ initial, onSave, onCancel }: Props) {
   const [form, setForm] = useState<Omit<ShipProfile, 'id'>>(
     initial ? { ...initial } : { ...DEFAULT }
   );
@@ -70,7 +68,7 @@ export default function ShipProfileForm({ initial, esiSkills, onSave, onCancel }
     <>
     {showImporter && (
       <FitImporter
-        skills={esiSkills}
+        skills={null}
         currentForm={form}
         onApply={(updated) => setForm(updated)}
         onClose={() => setShowImporter(false)}
@@ -100,14 +98,6 @@ export default function ShipProfileForm({ initial, esiSkills, onSave, onCancel }
       </div>
       {numField('Cargo size', 'cargoSize', 'm³', 1000)}
 
-      {/* Shared stats */}
-      <div className="form-section-label">Mining Stats</div>
-      <div className="form-row">
-        {numField('Residue chance', 'residueChance', '%', 0.1)}
-        {numField('Crit chance', 'critChance', '%', 1)}
-      </div>
-      {numField('Crit bonus yield', 'critBonusYield', '%', 1)}
-
       {/* Turrets section */}
       <div className="form-section-header">
         <label className="toggle-label">
@@ -126,6 +116,12 @@ export default function ShipProfileForm({ initial, esiSkills, onSave, onCancel }
             {numField('Yield / turret', 'yieldPerTurret', 'm³')}
           </div>
           {numField('Cycle duration', 'turretCycle', 'sec')}
+          <div className="form-section-label" style={{ marginTop: 4 }}>Mining Stats</div>
+          <div className="form-row">
+            {numField('Residue chance', 'residueChance', '%', 0.1)}
+            {numField('Crit chance', 'critChance', '%', 1)}
+          </div>
+          {numField('Crit bonus yield', 'critBonusYield', '%', 1)}
         </div>
       )}
 

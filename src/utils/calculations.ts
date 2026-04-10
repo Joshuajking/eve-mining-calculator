@@ -1,8 +1,8 @@
 import type { ShipProfile, FleetProfile, FleetStats, FleetBoost, GroupStat, MiningResult, AsteroidRow } from '../types';
 import type { StoredSkills } from '../services/esi/types';
 import { SKILL_IDS } from '../data/skillIds';
-import { getHullBonus } from '../data/shipHullBonuses';
-import { getImplantYieldMult } from '../data/miningImplants';
+import { getHullBonus, computeHullMult, computeHullCycleReduction } from '../data/shipHullBonuses';
+import { getOreImplantMult, getIceCycleImplantMult } from '../data/miningImplants';
 
 // ── Per-ship yield & depletion ────────────────────────────────────────────────
 //
@@ -25,13 +25,29 @@ interface ShipRates {
 }
 
 interface SkillMults {
-  turret:        number; // e.g. 1.5625 for Mining V + Astrogeology V
-  drone:         number;
-  critChanceAdd: number; // flat percentage points added to ship.critChance (Mining Precision)
-  critBonusMult: number; // multiplier on ship.critBonusYield (Mining Exploitation)
+  turret:             number; // skill + hull combined turret mult (ore strip miners)
+  drone:              number; // skill + hull combined drone mult
+  critChanceHullMult: number; // hull role bonus on module base crit chance (VCI = 1.5)
+  critChanceAdd:      number; // flat %pts added after hull mult (Mining Precision)
+  critBonusMult:      number; // multiplier on ship.critBonusYield (Mining Exploitation)
+  // Ice / gas cycle time: values < 1.0 reduce cycle time (1.0 = no reduction)
+  iceCycleMult:       number; // IceHarvesting skill + hull ice bonus combined
+  gasCycleMult:       number; // GasCloudHarvesting skill (no hull bonus currently)
+  // Gas yield: hull role bonus only (Mining/Astrogeology don't boost gas)
+  gasYieldMult:       number; // hull turret mult × implants × booster (no ore skills)
 }
 
-function skillMultsFromSkills(skills: Record<number, number>): SkillMults {
+/** Detect what kind of turret a ship has based on its module name. */
+export function turretType(moduleName?: string): 'ore' | 'ice' | 'gas' {
+  if (!moduleName) return 'ore';
+  const n = moduleName.toLowerCase();
+  if (n.includes('ice') || n.includes('harvester')) return 'ice';
+  if (n.includes('gas') || n.includes('scoop'))     return 'gas';
+  return 'ore';
+}
+
+/** Character skill-only multipliers (no hull). Hull is added per-ship in computeFleetStats. */
+function baseSkillMults(skills: Record<number, number>) {
   const s = (id: number) => (id > 0 ? skills[id] ?? 0 : 0);
   return {
     turret:        (1 + s(SKILL_IDS.Mining) * 0.05) * (1 + s(SKILL_IDS.Astrogeology) * 0.05),
@@ -44,7 +60,9 @@ function skillMultsFromSkills(skills: Record<number, number>): SkillMults {
 }
 
 function shipRates(ship: ShipProfile, boost: FleetBoost, skillMults?: SkillMults): ShipRates {
-  const effectiveCritChance = ship.critChance + (skillMults?.critChanceAdd ?? 0);
+  // Hull crit mult scales the module base chance; Mining Precision adds flat points on top
+  const effectiveCritChance = ship.critChance * (skillMults?.critChanceHullMult ?? 1)
+                            + (skillMults?.critChanceAdd ?? 0);
   const effectiveCritBonus  = ship.critBonusYield * (skillMults?.critBonusMult ?? 1);
   const critFrac  = effectiveCritChance / 100;
   const critBonus = effectiveCritBonus / 100;
@@ -56,19 +74,30 @@ function shipRates(ship: ShipProfile, boost: FleetBoost, skillMults?: SkillMults
   let yieldPerSec     = 0;
   let depletionPerSec = 0;
 
-  // ── Turrets / strip miners ──────────────────────────────────────────────────
+  // ── Turrets / strip miners / ice harvesters / gas scoops ───────────────────
   if (ship.turretsEnabled && ship.turretsPerShip > 0 && ship.turretCycle > 0) {
     const effectiveTurrets = ship.turretsPerShip + (boostActive ? boost.extraTurrets : 0);
-    const effectiveCycle   = ship.turretCycle * (boostActive ? (1 - boost.cycleTimeReduction / 100) : 1);
+
+    // Cycle time: ore = flat, ice/gas = skill-based reduction applied on top of boost
+    const tType = turretType(ship.turretModuleName);
+    const moduleCycleMult = !skillMults ? 1.0
+      : tType === 'ice' ? skillMults.iceCycleMult
+      : tType === 'gas' ? skillMults.gasCycleMult
+      : 1.0;
+    const effectiveCycle = ship.turretCycle * moduleCycleMult
+                         * (boostActive ? (1 - boost.cycleTimeReduction / 100) : 1);
 
     const effectiveResidue = boostActive
       ? ship.residueChance * (1 - boost.residueReduction / 100)
       : ship.residueChance;
 
-    // If base yield is stored and character skills provided, recalculate from base
-    const effectiveTurretYield = (skillMults && ship.baseTurretYield != null)
-      ? ship.baseTurretYield * skillMults.turret
-      : ship.yieldPerTurret;
+    // Yield multiplier: ore uses full skill+hull mult; gas uses hull-only mult; ice = no yield mult
+    const effectiveTurretYield = (() => {
+      if (!skillMults || ship.baseTurretYield == null) return ship.yieldPerTurret;
+      if (tType === 'gas') return ship.baseTurretYield * skillMults.gasYieldMult;
+      if (tType === 'ice') return ship.baseTurretYield; // no skill yield bonus for ice
+      return ship.baseTurretYield * skillMults.turret;
+    })();
 
     // Turret model: residue reduces effective yield (simplified flat reduction)
     const avgRaw       = effectiveTurretYield * yieldMult * critMult;
@@ -128,25 +157,56 @@ export function computeFleetStats(
     // Apply character skills, hull bonuses, and implants if this entry is linked to a character
     let charMults: SkillMults | undefined;
     if (entry.charId && skillsMap?.[entry.charId]) {
-      const baseMults = skillMultsFromSkills(skillsMap[entry.charId].skills);
+      const charSkills = skillsMap[entry.charId].skills;
+      const base       = baseSkillMults(charSkills);
 
-      // Hull bonus
-      const hullBonus   = ship.shipType ? getHullBonus(ship.shipType) : null;
-      const hullTurret  = hullBonus?.turretYieldMult ?? 1.0;
-      const hullDrone   = hullBonus?.droneYieldMult  ?? 1.0;
+      // Hull bonus — computed dynamically from character's actual skill levels
+      const hullBonus  = ship.shipType ? getHullBonus(ship.shipType) : null;
+      const hullTurret = hullBonus
+        ? computeHullMult(hullBonus.turretRoleMult, hullBonus.turretSkills, charSkills)
+        : 1.0;
+      const hullDrone  = hullBonus
+        ? computeHullMult(hullBonus.droneRoleMult, hullBonus.droneSkills, charSkills)
+        : 1.0;
+      // Ice turrets use iceCritChanceRoleMult if defined (e.g. Perseverance ice-only bonus)
+      const tTypeForCrit = turretType(ship.turretModuleName);
+      const critChanceHullMult = tTypeForCrit === 'ice' && hullBonus?.iceCritChanceRoleMult != null
+        ? hullBonus.iceCritChanceRoleMult
+        : (hullBonus?.critChanceRoleMult ?? 1.0);
 
-      // Implant bonus — user-selected implants from character card
-      const implantIds  = charImplants?.[entry.charId] ?? [];
-      const implantMult = getImplantYieldMult(implantIds);
+      // Implant bonus — split by mining type so ore/ice implants don't cross-contaminate
+      const implantIds        = charImplants?.[entry.charId] ?? [];
+      const oreImplantMult    = getOreImplantMult(implantIds);       // Michi + Highwall MX only
+      const iceCycleImplMult  = getIceCycleImplantMult(implantIds);  // Yeti IH only (as cycle mult)
 
       // Drug booster bonus (manual % input by user)
       const boosterMult = 1 + (charBoostersMap?.[entry.charId] ?? 0) / 100;
 
+      // Ice cycle time reduction: IceHarvesting -5%/level + hull ice reduction + Yeti implant
+      const iceHullCycle = computeHullCycleReduction(
+        hullBonus?.iceCycleRoleMult ?? 1.0,
+        hullBonus?.iceCycleSkills   ?? [],
+        charSkills,
+      );
+      const iceCycleMult  = (1 - (charSkills[SKILL_IDS.IceHarvesting] ?? 0) * 0.05)
+                          * iceHullCycle
+                          * iceCycleImplMult;  // Yeti IH applied here, not to ore yield
+
+      // Gas cycle time reduction: GasCloudHarvesting -5%/level
+      const gasCycleMult  = 1 - (charSkills[SKILL_IDS.GasCloudHarvesting] ?? 0) * 0.05;
+
+      // Gas yield: hull role bonus + booster only (no mining implants affect gas)
+      const gasYieldMult  = hullTurret * boosterMult;
+
       charMults = {
-        turret:        baseMults.turret * hullTurret * implantMult * boosterMult,
-        drone:         baseMults.drone  * hullDrone  * implantMult * boosterMult,
-        critChanceAdd: baseMults.critChanceAdd,
-        critBonusMult: baseMults.critBonusMult,
+        turret:             base.turret * hullTurret * oreImplantMult * boosterMult,
+        drone:              base.drone  * hullDrone  * oreImplantMult * boosterMult,
+        critChanceHullMult,
+        critChanceAdd:      base.critChanceAdd,
+        critBonusMult:      base.critBonusMult,
+        iceCycleMult,
+        gasCycleMult,
+        gasYieldMult,
       };
     }
 

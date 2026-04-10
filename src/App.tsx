@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import type { ShipProfile, FleetProfile, AsteroidRow, CharacterFit } from './types';
+import type { ShipProfile, FleetProfile, AsteroidRow, TheoryChar, TheoryBooster } from './types';
 import type { StoredAuth, StoredSkills } from './services/esi/types';
 import LeftPanel from './components/LeftPanel';
 import ResultsTable from './components/ResultsTable';
@@ -11,6 +11,8 @@ import { fetchJitaPrices, purgeMissingFromCache } from './services/esi/market';
 import { fetchSkills, areSkillsStale } from './services/esi/api';
 import { isTokenExpired, refreshAccessToken } from './services/esi/auth';
 import { parseScan } from './utils/parseScan';
+import { lookupModule } from './data/miningModules';
+import { getHullBonus } from './data/shipHullBonuses';
 import './styles/app.css';
 
 // ── localStorage keys ─────────────────────────────────────────────────────────
@@ -21,10 +23,10 @@ const KEY_CHARACTERS   = 'emc_esi_characters';          // StoredAuth[]
 const KEY_SKILLS       = 'emc_esi_skills_map';          // Record<charId, StoredSkills>
 const KEY_ACTIVE_CHAR   = 'emc_esi_active_char_id';      // number (as string)
 const KEY_CHAR_ASSIGN   = 'emc_char_assignments';        // Record<charId, shipProfileId>
-const KEY_CHAR_FITS     = 'emc_char_fits';               // Record<charId, CharacterFit[]>
-const KEY_CHAR_SEL_FIT  = 'emc_char_selected_fit';       // Record<charId, fitId>
-const KEY_CHAR_IMPLANTS = 'emc_char_implants';   // Record<charId, number[]> — selected implant type IDs
-const KEY_CHAR_BOOSTERS = 'emc_char_boosters';   // Record<charId, number (%)>
+const KEY_CHAR_IMPLANTS = 'emc_char_implants';           // Record<charId, number[]>
+const KEY_CHAR_BOOSTERS  = 'emc_char_boosters';           // Record<charId, number (%)>
+const KEY_THEORY_CHARS   = 'emc_theory_chars';            // TheoryChar[]
+const KEY_THEORY_BOOSTER = 'emc_theory_booster';          // TheoryBooster
 
 // ── Migration from v1 flat FleetProfile format ────────────────────────────────
 function migrateV1(): { ships: ShipProfile[]; fleets: FleetProfile[] } | null {
@@ -79,6 +81,49 @@ function migrateEsiV1(): { characters: StoredAuth[]; skillsMap: Record<number, S
   } catch { return null; }
 }
 
+// ── Migration: re-resolve module stats from current library ──────────────────
+// Ensures baseTurretYield/turretCycle/critChance/critBonusYield and cargoSize
+// stay in sync with the module library even when entries are corrected.
+function migrateModuleStats(ships: ShipProfile[]): { ships: ShipProfile[]; changed: boolean } {
+  let changed = false;
+  const patched = ships.map((ship) => {
+    let s = { ...ship };
+
+    // Re-resolve turret module stats if a module name is stored
+    if (s.turretModuleName) {
+      const mod = lookupModule(s.turretModuleName);
+      if (mod) {
+        if (
+          s.baseTurretYield !== mod.baseYield ||
+          s.turretCycle     !== mod.cycleTime  ||
+          s.critChance      !== mod.critChance  ||
+          s.critBonusYield  !== mod.critBonusYield
+        ) {
+          s = {
+            ...s,
+            baseTurretYield: mod.baseYield,
+            yieldPerTurret:  mod.baseYield,   // reset to raw; skills applied at calc time
+            turretCycle:     mod.cycleTime,
+            critChance:      mod.critChance,
+            critBonusYield:  mod.critBonusYield,
+          };
+          changed = true;
+        }
+      }
+    }
+
+    // Re-sync cargoSize from hull bonus table
+    const hull = getHullBonus(s.shipType);
+    if (hull && s.cargoSize !== hull.cargoM3) {
+      s = { ...s, cargoSize: hull.cargoM3 };
+      changed = true;
+    }
+
+    return s;
+  });
+  return { ships: patched, changed };
+}
+
 function loadJSON<T>(key: string, fallback: T): T {
   try {
     const raw = localStorage.getItem(key);
@@ -88,12 +133,19 @@ function loadJSON<T>(key: string, fallback: T): T {
 
 function initState() {
   const migrated = migrateV1();
-  const ships    = migrated?.ships   ?? loadJSON<ShipProfile[]>(KEY_SHIPS, []);
+  let   ships    = migrated?.ships   ?? loadJSON<ShipProfile[]>(KEY_SHIPS, []);
   const fleets   = migrated?.fleets  ?? loadJSON<FleetProfile[]>(KEY_FLEETS, []);
   const activeId = localStorage.getItem(KEY_ACTIVE);
   if (migrated) {
     localStorage.setItem(KEY_SHIPS, JSON.stringify(ships));
     localStorage.setItem(KEY_FLEETS, JSON.stringify(fleets));
+  }
+
+  // Re-resolve module stats and cargo from the current library (handles corrections)
+  const modMigration = migrateModuleStats(ships);
+  if (modMigration.changed) {
+    ships = modMigration.ships;
+    localStorage.setItem(KEY_SHIPS, JSON.stringify(ships));
   }
 
   const esiMigrated = migrateEsiV1();
@@ -106,21 +158,29 @@ function initState() {
 
   const activeCharId    = Number(localStorage.getItem(KEY_ACTIVE_CHAR)) || characters[0]?.characterId || null;
   const charAssignments = loadJSON<Record<number, string>>(KEY_CHAR_ASSIGN, {});
-  const charFits        = loadJSON<Record<number, CharacterFit[]>>(KEY_CHAR_FITS, {});
-  const charSelectedFit = loadJSON<Record<number, string>>(KEY_CHAR_SEL_FIT, {});
-  const charImplants = loadJSON<Record<number, number[]>>(KEY_CHAR_IMPLANTS, {});
-  const charBoosters = loadJSON<Record<number, number>>(KEY_CHAR_BOOSTERS, {});
+  const charImplants    = loadJSON<Record<number, number[]>>(KEY_CHAR_IMPLANTS, {});
+  const charBoosters    = loadJSON<Record<number, number>>(KEY_CHAR_BOOSTERS, {});
 
-  // Reconcile: if a character has fits but charSelectedFit is missing or
-  // points to a deleted fit, auto-select the first fit so Overview works.
-  for (const [key, fits] of Object.entries(charFits)) {
-    if (!Array.isArray(fits) || fits.length === 0) continue;
-    const selId = (charSelectedFit as Record<string, string>)[key];
-    const valid = selId && fits.some((f) => f.id === selId);
-    if (!valid) (charSelectedFit as Record<string, string>)[key] = fits[0].id;
-  }
+  const theoryChars = loadJSON<TheoryChar[]>(KEY_THEORY_CHARS, []);
+  const rawBooster  = loadJSON<Partial<TheoryBooster>>(KEY_THEORY_BOOSTER, {});
+  // Migrate old burstModule keys: field_i/ii → optim_i/ii, preserve_i/ii → effic_i/ii
+  const burstModuleKeyMap: Record<string, string> = {
+    field_i: 'optim_i', field_ii: 'optim_ii',
+    preserve_i: 'effic_i', preserve_ii: 'effic_ii',
+  };
+  const migratedBurstModule = burstModuleKeyMap[rawBooster.burstModule as string] ?? rawBooster.burstModule ?? 'none';
+  // Migrate old format (had miningForemanLevel / yieldBonus / burstType) to new skill-based format
+  const theoryBooster: TheoryBooster = {
+    enabled:         rawBooster.enabled         ?? false,
+    shipType:        rawBooster.shipType         ?? 'none',
+    burstModule:     migratedBurstModule         as TheoryBooster['burstModule'],
+    launcherTier:    rawBooster.launcherTier     ?? 'ii',
+    industrialCore:  rawBooster.industrialCore   ?? 'none',
+    mindlinkSlotted: rawBooster.mindlinkSlotted  ?? false,
+    skills:          rawBooster.skills           ?? {},
+  };
 
-  return { ships, fleets, activeId, characters, skillsMap, activeCharId, charAssignments, charFits, charSelectedFit, charImplants, charBoosters };
+  return { ships, fleets, activeId, characters, skillsMap, activeCharId, charAssignments, charImplants, charBoosters, theoryChars, theoryBooster };
 }
 
 // ── App ───────────────────────────────────────────────────────────────────────
@@ -131,7 +191,6 @@ export default function App() {
   const [fleets,    setFleets]    = useState<FleetProfile[]>(init.fleets);
   const [activeId,  setActiveId]  = useState<string | null>(init.activeId);
   const [asteroids, setAsteroids] = useState<AsteroidRow[]>(() => {
-    // Restore last scan from localStorage on first load so prices fetch immediately
     const saved = localStorage.getItem('emc_scan_text');
     if (!saved) return [];
     try { const rows = parseScan(saved); return rows.length > 0 ? rows : []; }
@@ -139,15 +198,22 @@ export default function App() {
   });
 
   // Multi-character ESI state
-  const [characters,    setCharacters]    = useState<StoredAuth[]>(init.characters);
-  const [skillsMap,     setSkillsMap]     = useState<Record<number, StoredSkills>>(init.skillsMap);
-  const [activeCharId,  setActiveCharId]  = useState<number | null>(init.activeCharId as number | null);
+  const [characters,       setCharacters]       = useState<StoredAuth[]>(init.characters);
+  const [skillsMap,        setSkillsMap]        = useState<Record<number, StoredSkills>>(init.skillsMap);
+  const [activeCharId,     setActiveCharId]     = useState<number | null>(init.activeCharId as number | null);
   const [charAssignments,  setCharAssignments]  = useState<Record<number, string>>(init.charAssignments);
-  const [charFits,         setCharFits]         = useState<Record<number, CharacterFit[]>>(init.charFits);
-  const [charSelectedFit,  setCharSelectedFit]  = useState<Record<number, string>>(init.charSelectedFit);
-  const [charImplants, setCharImplants] = useState<Record<number, number[]>>(init.charImplants);
-  const [charBoosters, setCharBoosters] = useState<Record<number, number>>(init.charBoosters);
+  const [charImplants,     setCharImplants]     = useState<Record<number, number[]>>(init.charImplants);
+  const [charBoosters,     setCharBoosters]     = useState<Record<number, number>>(init.charBoosters);
   const [sessionFleet,     setSessionFleet]     = useState<FleetProfile | null>(null);
+  const [theoryChars,      setTheoryChars]      = useState<TheoryChar[]>(init.theoryChars);
+  const [theoryBooster,    setTheoryBooster]    = useState<TheoryBooster>(init.theoryBooster);
+  // Theory session: synthetic fleet+skills pushed up from TheoryCraftingTab when that tab is active
+  const [theorySession,    setTheorySession]    = useState<{
+    fleet:     FleetProfile;
+    skillsMap: Record<number, StoredSkills>;
+    implants:  Record<number, number[]>;
+    boosters:  Record<number, number>;
+  } | null>(null);
   const [marketPrices,     setMarketPrices]     = useState<Record<number, number>>({});
   const [pricesLoading,    setPricesLoading]    = useState(false);
   const priceRetryRef = useRef<{ count: number; timer: ReturnType<typeof setTimeout> | null }>({
@@ -169,11 +235,11 @@ export default function App() {
     if (activeCharId) localStorage.setItem(KEY_ACTIVE_CHAR, String(activeCharId));
     else localStorage.removeItem(KEY_ACTIVE_CHAR);
   }, [activeCharId]);
-  useEffect(() => { localStorage.setItem(KEY_CHAR_ASSIGN,  JSON.stringify(charAssignments));  }, [charAssignments]);
-  useEffect(() => { localStorage.setItem(KEY_CHAR_FITS,    JSON.stringify(charFits));         }, [charFits]);
-  useEffect(() => { localStorage.setItem(KEY_CHAR_SEL_FIT, JSON.stringify(charSelectedFit));  }, [charSelectedFit]);
+  useEffect(() => { localStorage.setItem(KEY_CHAR_ASSIGN,    JSON.stringify(charAssignments)); }, [charAssignments]);
+  useEffect(() => { localStorage.setItem(KEY_THEORY_CHARS,   JSON.stringify(theoryChars));   }, [theoryChars]);
+  useEffect(() => { localStorage.setItem(KEY_THEORY_BOOSTER, JSON.stringify(theoryBooster)); }, [theoryBooster]);
 
-  // Fetch Jita prices whenever the asteroid list changes; retry silently for missing (0-price) IDs
+  // Fetch Jita prices whenever the asteroid list changes; retry for missing IDs
   useEffect(() => {
     if (asteroids.length === 0) return;
 
@@ -185,13 +251,12 @@ export default function App() {
     )];
     if (typeIds.length === 0) return;
 
-    // Reset retry state for new scan
     if (priceRetryRef.current.timer !== null) clearTimeout(priceRetryRef.current.timer);
     priceRetryRef.current = { count: 0, timer: null };
 
     function scheduleRetry(missingIds: number[]): void {
       const attempt = priceRetryRef.current.count;
-      if (attempt >= 5) return; // 3×5min + 2×20min exhausted
+      if (attempt >= 5) return;
       const delayMs = attempt < 3 ? 5 * 60 * 1000 : 20 * 60 * 1000;
       priceRetryRef.current.timer = setTimeout(() => {
         priceRetryRef.current.count += 1;
@@ -205,7 +270,7 @@ export default function App() {
           })
           .catch((err) => {
             console.warn('Market price retry failed:', err);
-            scheduleRetry(missingIds); // retry again on network error
+            scheduleRetry(missingIds);
           });
       }, delayMs);
     }
@@ -229,17 +294,13 @@ export default function App() {
   }, [asteroids]);
 
   // ── Shared helper: refresh token if expired, then fetch skills ───────────────
-  // Returns an error string on failure, or null on success.
   async function refreshAndFetchSkills(char: StoredAuth): Promise<string | null> {
     let auth = char;
     const expired = isTokenExpired(auth);
     console.log(`[ESI] refreshAndFetchSkills — char: ${char.characterName}, expired: ${expired}, hasRefreshToken: ${!!auth.refreshToken}`);
 
-    // If the token is expired, try to use the refresh token
     if (expired) {
       if (!auth.refreshToken) {
-        // No refresh token — this session was created before offline_access scope
-        // was added. User must re-login to get a refresh token.
         return 'Token expired. Please re-login with EVE to get a fresh token.';
       }
       try {
@@ -257,14 +318,13 @@ export default function App() {
     try {
       const skills = await fetchSkills(auth.characterId, auth.accessToken);
       setSkillsMap((prev) => ({ ...prev, [auth.characterId]: skills }));
-      return null; // success
+      return null;
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       return `Skill fetch failed: ${msg}`;
     }
   }
 
-  // On mount: refresh skills only if missing or older than 30 minutes
   const STALE_MS = 30 * 60 * 1000;
   useEffect(() => {
     for (const char of characters) {
@@ -276,7 +336,6 @@ export default function App() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Background skill refresh every 30 minutes (also handles token refresh)
   useEffect(() => {
     const interval = setInterval(() => {
       for (const char of characters) {
@@ -285,7 +344,7 @@ export default function App() {
           refreshAndFetchSkills(char).catch(() => {});
         }
       }
-    }, 30 * 60 * 1000); // check every 30 min
+    }, 30 * 60 * 1000);
     return () => clearInterval(interval);
   }, [characters, skillsMap]);
 
@@ -295,6 +354,14 @@ export default function App() {
   function deleteShip(id: string) {
     setShips((p) => p.filter((x) => x.id !== id));
     setFleets((p) => p.map((f) => ({ ...f, entries: f.entries.filter((e) => e.shipProfileId !== id) })));
+    // Remove assignment if the assigned ship is deleted
+    setCharAssignments((prev) => {
+      const next = { ...prev };
+      for (const [charId, shipId] of Object.entries(next)) {
+        if (shipId === id) delete next[Number(charId)];
+      }
+      return next;
+    });
   }
 
   // Fleet CRUD
@@ -324,12 +391,10 @@ export default function App() {
       if (activeCharId === charId) setActiveCharId(remaining[0]?.characterId ?? null);
       return remaining;
     });
-    setSkillsMap((prev)    => { const m = { ...prev }; delete m[charId]; return m; });
-    setCharImplants((prev) => { const m = { ...prev }; delete m[charId]; return m; });
-    setCharBoosters((prev) => { const m = { ...prev }; delete m[charId]; return m; });
-    setCharAssignments((prev)  => { const m = { ...prev }; delete m[charId]; return m; });
-    setCharFits((prev)         => { const m = { ...prev }; delete m[charId]; return m; });
-    setCharSelectedFit((prev)  => { const m = { ...prev }; delete m[charId]; return m; });
+    setSkillsMap((prev)       => { const m = { ...prev }; delete m[charId]; return m; });
+    setCharImplants((prev)    => { const m = { ...prev }; delete m[charId]; return m; });
+    setCharBoosters((prev)    => { const m = { ...prev }; delete m[charId]; return m; });
+    setCharAssignments((prev) => { const m = { ...prev }; delete m[charId]; return m; });
   }
 
   function handleSetCharImplants(charId: number, implants: number[]) {
@@ -344,42 +409,14 @@ export default function App() {
     setCharAssignments((prev) => ({ ...prev, [charId]: shipProfileId }));
   }
 
-  // Character fit handlers
-  function handleAddCharFit(charId: number, fit: CharacterFit, shipProfile: ShipProfile) {
-    addShip(shipProfile);
-    setCharFits((prev) => ({
-      ...prev,
-      [charId]: [...(prev[charId] ?? []), fit],
-    }));
-    // auto-select the new fit
-    setCharSelectedFit((prev) => ({ ...prev, [charId]: fit.id }));
-  }
+  const activeFleet  = fleets.find((f) => f.id === activeId) ?? null;
+  const displayFleet = sessionFleet ?? activeFleet;
 
-  function handleRemoveCharFit(charId: number, fitId: string) {
-    // Compute remaining fits first so both setters agree on the new list
-    const remaining = (charFits[charId] ?? []).filter((f) => f.id !== fitId);
-    setCharFits((prev) => ({ ...prev, [charId]: remaining }));
-    setCharSelectedFit((prev) => {
-      // If a different fit was selected, keep it (but verify it still exists)
-      const currentSel = prev[charId];
-      if (currentSel && currentSel !== fitId) {
-        return remaining.some((f) => f.id === currentSel)
-          ? prev
-          : { ...prev, [charId]: remaining[0]?.id ?? '' };
-      }
-      // The removed fit was selected — pick the next one
-      const next = remaining[0]?.id ?? '';
-      return { ...prev, [charId]: next };
-    });
-  }
-
-  function handleSelectCharFit(charId: number, fitId: string) {
-    setCharSelectedFit((prev) => ({ ...prev, [charId]: fitId }));
-  }
-
-  const activeFleet    = fleets.find((f) => f.id === activeId) ?? null;
-  const displayFleet   = sessionFleet ?? activeFleet;
-  const activeSkills   = activeCharId ? (skillsMap[activeCharId] ?? null) : null;
+  // When theory tab is active, right-col uses the synthetic fleet + its own skillsMap/implants/boosters
+  const resultsFleet    = theorySession?.fleet     ?? displayFleet;
+  const resultsSkills   = theorySession?.skillsMap ?? skillsMap;
+  const resultsImplants = theorySession?.implants  ?? charImplants;
+  const resultsBoosters = theorySession?.boosters  ?? charBoosters;
 
   if (window.location.pathname === '/callback') {
     return <EsiCallback onSuccess={handleEsiSuccess} />;
@@ -410,7 +447,6 @@ export default function App() {
             ships={ships}
             fleets={fleets}
             activeFleetId={activeId}
-            esiSkills={activeSkills}
             characters={characters}
             skillsMap={skillsMap}
             charImplants={charImplants}
@@ -425,11 +461,6 @@ export default function App() {
             onDeleteFleet={deleteFleet}
             onLogoutChar={handleLogoutChar}
             onAssignShip={handleAssignShip}
-            charFits={charFits}
-            charSelectedFit={charSelectedFit}
-            onAddCharFit={handleAddCharFit}
-            onRemoveCharFit={handleRemoveCharFit}
-            onSelectCharFit={handleSelectCharFit}
             onAddFleetFromChar={addFleet}
             onSetSessionFleet={setSessionFleet}
             onParsed={setAsteroids}
@@ -437,6 +468,12 @@ export default function App() {
             pricesLoading={pricesLoading}
             onSetCharImplants={handleSetCharImplants}
             onSetBooster={handleSetBooster}
+            theoryChars={theoryChars}
+            theoryBooster={theoryBooster}
+            asteroids={asteroids}
+            onSetTheoryChars={setTheoryChars}
+            onSetTheoryBooster={setTheoryBooster}
+            onSetTheorySession={setTheorySession}
             onRefreshAllSkills={async () => {
               const results = await Promise.all(characters.map((c) => refreshAndFetchSkills(c)));
               const errors  = results.filter((r): r is string => r !== null);
@@ -447,13 +484,13 @@ export default function App() {
         <div className="right-col">
           <ResultsTable
             asteroids={asteroids}
-            fleet={displayFleet}
+            fleet={resultsFleet}
             shipProfiles={ships}
             marketPrices={marketPrices}
             pricesLoading={pricesLoading}
-            skillsMap={skillsMap}
-            charImplants={charImplants}
-            charBoosters={charBoosters}
+            skillsMap={resultsSkills}
+            charImplants={resultsImplants}
+            charBoosters={resultsBoosters}
           />
         </div>
       </main>

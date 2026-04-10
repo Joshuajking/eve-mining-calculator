@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { FleetProfile, ShipProfile, CharacterFit } from '../types';
+import type { FleetProfile, ShipProfile } from '../types';
 import type { StoredAuth, StoredSkills } from '../services/esi/types';
 import { computeFleetStats, formatVolume } from '../utils/calculations';
 import FleetEditor from './FleetEditor';
@@ -16,15 +16,14 @@ interface Props {
   // character context (forwarded to FleetEditor)
   characters?:      StoredAuth[];
   skillsMap?:       Record<number, StoredSkills>;
-  charFits?:        Record<number, CharacterFit[]>;
-  charSelectedFit?: Record<number, string>;
+  charAssignments?: Record<number, string>;
 }
 
 type Mode = 'list' | 'add' | 'edit';
 
 export default function FleetManager({
   fleets, shipProfiles, activeId, onSelect, onAdd, onEdit, onDelete,
-  characters = [], skillsMap = {}, charFits = {}, charSelectedFit = {},
+  characters = [], skillsMap = {}, charAssignments = {},
 }: Props) {
   const [mode,       setMode]       = useState<Mode>('list');
   const [editTarget, setEditTarget] = useState<FleetProfile | null>(null);
@@ -36,7 +35,7 @@ export default function FleetManager({
     setEditTarget(null);
   }
 
-  const charProps = { characters, skillsMap, charFits, charSelectedFit };
+  const charProps = { characters, skillsMap, charAssignments };
 
   if (mode === 'add') {
     return (
@@ -94,18 +93,10 @@ export default function FleetManager({
           const shipCount = f.entries.reduce((s, e) => s + e.count, 0);
           const typeCount = f.entries.length;
 
-          // Characters linked to this fleet — via explicit charId on entry (new fleets)
-          // OR inferred by matching a character's selected fit shipProfileId (legacy fleets)
-          const fleetShipIds = new Set(f.entries.map((e) => e.shipProfileId));
-          const linkedChars = characters
-            .filter((c) => {
-              // explicit link
-              if (f.entries.some((e) => e.charId === c.characterId)) return true;
-              // inferred: character's selected fit points to a ship profile in this fleet
-              const selFitId = charSelectedFit[c.characterId];
-              const fit = (charFits[c.characterId] ?? []).find((cf) => cf.id === selFitId);
-              return fit ? fleetShipIds.has(fit.shipProfileId) : false;
-            });
+          // Characters linked via explicit charId on entry
+          const linkedChars = characters.filter((c) =>
+            f.entries.some((e) => e.charId === c.characterId)
+          );
 
           return (
             <li key={f.id} className={`profile-item ${isActive ? 'active' : ''}`}

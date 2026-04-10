@@ -86,6 +86,35 @@ export const ORE_TYPE_IDS: Record<string, number> = {
   'magma mercoxit':         17869,  'mercoxit ii-grade':       17869,
   'vitreous mercoxit':      17870,  'mercoxit iii-grade':      17870,
 
+  // ── Gas clouds ──────────────────────────────────────────────────────────────
+  // Low-sec gases (Mykoserocin / Cytoserocin)
+  'amber mykoserocin':    25268,
+  'azure mykoserocin':    25272,
+  'celadon mykoserocin':  25279,
+  'golden mykoserocin':   25275,
+  'lime mykoserocin':     25270,
+  'malachite mykoserocin': 25273,
+  'vermillion mykoserocin': 25277,
+  'viridian mykoserocin': 25274,
+  'amber cytoserocin':    25269,
+  'azure cytoserocin':    25271,
+  'celadon cytoserocin':  25280,
+  'golden cytoserocin':   25276,
+  'lime cytoserocin':     25278,
+  'malachite cytoserocin': 25267,
+  'vermillion cytoserocin': 25282,
+  'viridian cytoserocin': 25281,
+  // Null-sec / wormhole gases (Fullerites)
+  'fullerite-c28':        30370,
+  'fullerite-c32':        30371,
+  'fullerite-c50':        30372,
+  'fullerite-c60':        30373,
+  'fullerite-c70':        30374,
+  'fullerite-c72':        30375,
+  'fullerite-c84':        30376,
+  'fullerite-c320':       30377,
+  'fullerite-c540':       30378,
+
   // ── Ice ores ────────────────────────────────────────────────────────────────
   'clear icicle':           16262,
   'enriched clear icicle':  17978,

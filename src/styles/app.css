@@ -844,10 +844,14 @@ input[type="checkbox"]:checked + .toggle-switch::after {
 .snap-ore-name {
   color: var(--text-primary);
   font-weight: 500;
-  white-space: nowrap;
+  width: 40%;
+  max-width: 0;
+}
+.snap-ore-name-text {
+  display: block;
   overflow: hidden;
   text-overflow: ellipsis;
-  width: 32%;
+  white-space: nowrap;
 }
 
 .snap-col-isk {
@@ -1344,6 +1348,12 @@ input[type="checkbox"]:checked + .toggle-switch::after {
   color: rgba(180,195,210,0.85);
   border-color: rgba(255,255,255,0.25);
   background: rgba(255,255,255,0.08);
+}
+
+.implant-pill-incompatible {
+  opacity: 0.3;
+  cursor: not-allowed;
+  pointer-events: none;
 }
 
 /* ── Drug booster row ────────────────────────────────────────────────────── */
@@ -1911,8 +1921,6 @@ input[type="checkbox"]:checked + .toggle-switch::after {
   font-size: 11px;
   color: var(--text-secondary);
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .overview-char-yield {
@@ -1920,10 +1928,41 @@ input[type="checkbox"]:checked + .toggle-switch::after {
   font-family: var(--font-mono);
 }
 
+.overview-char-fit {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
 .overview-char-nofit-hint {
   font-size: 11px;
   color: var(--text-dim);
   font-style: italic;
+}
+
+/* ── Character compatibility / skill-warning badges ───────── */
+.char-badge {
+  display: inline-block;
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 5px;
+  border-radius: 3px;
+  white-space: nowrap;
+  cursor: default;
+  flex-shrink: 0;
+}
+.char-badge-ok {
+  color: var(--eve-green, #4caf50);
+  background: rgba(76, 175, 80, 0.12);
+}
+.char-badge-mismatch {
+  color: #e57373;
+  background: rgba(229, 115, 115, 0.12);
+}
+.char-badge-warn {
+  color: #ffb74d;
+  background: rgba(255, 183, 77, 0.12);
 }
 
 /* ── Fleet editor — character-linked entry row ─────────── */
@@ -2084,4 +2123,252 @@ input[type="checkbox"]:checked + .toggle-switch::after {
   .tab-btn { padding: 10px 6px 8px; font-size: 10px; letter-spacing: 0.02em; }
   .fleet-stats-bar { gap: 6px; }
   .stat-chip { padding: 6px 10px; }
+}
+
+/* =====================================================
+   Theorycrafting Tab
+   ===================================================== */
+
+.theory-tab {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* Empty state hint */
+.theory-empty-hint {
+  color: var(--text-secondary);
+  font-size: 13px;
+  padding: 12px 0 4px;
+}
+
+/* List of char cards */
+.theory-chars-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 10px;
+}
+
+/* ── Individual character card ─────────────────────── */
+.theory-char-card {
+  background: var(--bg-panel-alt);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 12px 14px;
+}
+
+.theory-char-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.theory-char-name {
+  flex: 1 1 140px;
+  min-width: 100px;
+  background: var(--bg-base);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text-primary);
+  font-size: 13px;
+  padding: 4px 8px;
+}
+.theory-char-name:focus { outline: none; border-color: var(--gold); }
+
+.theory-ship-select {
+  flex: 2 1 180px;
+  background: var(--bg-base);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text-primary);
+  font-size: 12px;
+  padding: 4px 6px;
+}
+.theory-ship-select:focus { outline: none; border-color: var(--gold); }
+
+.theory-count-stepper {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.theory-count-stepper .stepper-btn {
+  background: var(--bg-hover);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text-primary);
+  cursor: pointer;
+  font-size: 14px;
+  line-height: 1;
+  padding: 2px 8px;
+  transition: background 0.15s;
+}
+.theory-count-stepper .stepper-btn:hover:not(:disabled) { background: var(--bg-active); }
+.theory-count-stepper .stepper-btn:disabled { opacity: 0.35; cursor: default; }
+
+.theory-count-stepper .stepper-val {
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 600;
+  min-width: 22px;
+  text-align: center;
+}
+
+.theory-remove-btn {
+  background: none;
+  border: none;
+  color: var(--text-secondary);
+  cursor: pointer;
+  font-size: 14px;
+  padding: 2px 6px;
+  border-radius: var(--radius);
+  flex-shrink: 0;
+  transition: color 0.15s, background 0.15s;
+}
+.theory-remove-btn:hover { color: var(--red); background: rgba(192,64,64,0.12); }
+
+/* Skills inside the card */
+.theory-skills {
+  margin-bottom: 10px;
+}
+
+/* Extras row (implants + booster) */
+.theory-char-extras {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.theory-booster-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.theory-booster-label {
+  color: var(--text-secondary);
+  font-size: 12px;
+  min-width: 56px;
+}
+.theory-booster-input {
+  width: 56px;
+  background: var(--bg-base);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text-primary);
+  font-size: 12px;
+  padding: 3px 6px;
+  text-align: right;
+}
+.theory-booster-input:focus { outline: none; border-color: var(--gold); }
+.theory-booster-unit { color: var(--text-secondary); font-size: 12px; }
+
+/* ── Clickable skill pips ───────────────────────────── */
+.skill-pip-clickable {
+  cursor: pointer;
+  transition: opacity 0.1s, transform 0.1s;
+}
+.skill-pip-clickable:hover { opacity: 0.75; transform: scale(1.25); }
+
+/* ── Boost ship section ────────────────────────────── */
+.theory-boost-section {
+  /* reuses .panel base styles */
+}
+
+.theory-boost-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+  transition: opacity 0.2s;
+}
+.theory-boost-disabled { opacity: 0.4; pointer-events: none; }
+
+.theory-boost-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: normal;
+}
+.theory-boost-toggle input { cursor: pointer; }
+
+.theory-boost-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+.theory-boost-row > label:first-child {
+  color: var(--text-secondary);
+  min-width: 110px;
+  flex-shrink: 0;
+}
+.theory-boost-row select {
+  background: var(--bg-base);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text-primary);
+  font-size: 12px;
+  padding: 3px 6px;
+}
+.theory-boost-row select:focus { outline: none; border-color: var(--gold); }
+
+.theory-boost-overrides {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+  margin-top: 4px;
+}
+.theory-boost-override-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+}
+.theory-boost-override-row > label {
+  color: var(--text-secondary);
+  min-width: 100px;
+}
+.theory-boost-override-row input[type="number"] {
+  width: 60px;
+  background: var(--bg-base);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text-primary);
+  font-size: 12px;
+  padding: 3px 6px;
+  text-align: right;
+}
+.theory-boost-override-row input[type="number"]:focus { outline: none; border-color: var(--gold); }
+.theory-boost-override-row span { color: var(--text-secondary); }
+
+.theory-boost-skill-note {
+  color: var(--text-secondary);
+  font-size: 11px;
+  margin-left: 6px;
+}
+
+.theory-boost-result {
+  margin-top: 10px;
+  padding: 8px 10px;
+  background: var(--bg-hover);
+  border: 1px solid var(--border-bright);
+  border-radius: var(--radius);
+  color: var(--text-accent);
+  font-size: 13px;
+}
+.theory-boost-result strong { color: var(--green); }
+.theory-boost-result-note {
+  color: var(--text-secondary);
+  font-size: 11px;
 }
