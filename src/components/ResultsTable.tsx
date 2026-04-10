@@ -201,6 +201,13 @@ export default function ResultsTable({ asteroids, fleet, shipProfiles, marketPri
   const fieldIskPerSec = totalTimeSec > 0 && combinedISK > 0 ? combinedISK / totalTimeSec : 0;
   const iskPerMiner    = totalMiners > 0 && combinedISK > 0 ? combinedISK / totalMiners : 0;
   const iskPerMinerHr  = iskPerMiner > 0 && fieldHours > 0 ? iskPerMiner / fieldHours : 0;
+  const fleetRawHoldM3 = fleet
+    ? fleet.entries.reduce((sum, entry) => {
+        const ship = shipProfiles.find((s) => s.id === entry.shipProfileId);
+        return sum + (ship ? ship.cargoSize * entry.count : 0);
+      }, 0)
+    : 0;
+  const fleetCompressedEqM3 = fleetRawHoldM3 * COMPRESSION_RATIO;
 
   return (
     <section className="panel results-panel">
@@ -221,6 +228,8 @@ export default function ResultsTable({ asteroids, fleet, shipProfiles, marketPri
             <StatChip label="Fleet yield/sec"      value={stats ? `${stats.fleetYieldPerSec.toFixed(1)} m³/s` : '--'} />
             <StatChip label="Fleet yield/min"      value={stats ? `${Math.round(stats.fleetYieldPerSec * 60).toLocaleString()} m³` : '--'} />
             <StatChip label="Fleet yield/hr"       value={stats ? `${Math.round(stats.fleetYieldPerSec * 3600).toLocaleString()} m³` : '--'} />
+            <StatChip label="Fleet hold (raw)"     value={fleet ? formatVolume(fleetRawHoldM3) : '--'} />
+            <StatChip label="Fleet hold (compressed eq)" value={fleet ? formatVolume(fleetCompressedEqM3) : '--'} />
             <StatChip label="Cargo full (fastest)" value={stats ? formatTime(stats.cargoFullTimeSec) : '--'} />
             {pricesLoading
               ? <StatChip label="Field ISK/sec" value="fetching..." />
