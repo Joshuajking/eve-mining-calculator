@@ -24,7 +24,7 @@ function getUnitPrice(oreName: string, marketPrices: Record<number, number>): nu
 }
 
 
-type SortCol = 'index' | 'ore' | 'volume' | 'time' | 'pct' | 'iskPerM3' | 'fieldValue';
+type SortCol = 'index' | 'ore' | 'volume' | 'time' | 'pct' | 'iskPerSec' | 'iskPerM3' | 'fieldValue';
 type SortDir = 'asc' | 'desc';
 
 export default function ResultsTable({ asteroids, fleet, shipProfiles, marketPrices, pricesLoading, skillsMap, charImplants, charBoosters }: Props) {
@@ -132,6 +132,16 @@ export default function ResultsTable({ asteroids, fleet, shipProfiles, marketPri
         case 'volume':   return dir * (a.asteroid.volumeM3 - b.asteroid.volumeM3);
         case 'time':     return dir * (a.timeSeconds - b.timeSeconds);
         case 'pct':      return dir * (a.percentOfField - b.percentOfField);
+        case 'iskPerSec': {
+          if (!fleet) return 0;
+          const aJ = getUnitPrice(a.asteroid.oreName, marketPrices) * a.asteroid.quantity;
+          const bJ = getUnitPrice(b.asteroid.oreName, marketPrices) * b.asteroid.quantity;
+          const aTotal = aJ > 0 ? aJ : a.asteroid.priceISK;
+          const bTotal = bJ > 0 ? bJ : b.asteroid.priceISK;
+          const aPerSec = Number.isFinite(a.timeSeconds) && a.timeSeconds > 0 ? aTotal / a.timeSeconds : 0;
+          const bPerSec = Number.isFinite(b.timeSeconds) && b.timeSeconds > 0 ? bTotal / b.timeSeconds : 0;
+          return dir * (aPerSec - bPerSec);
+        }
         case 'iskPerM3': {
           const aP = getUnitPrice(a.asteroid.oreName, marketPrices) > 0
             ? (getUnitPrice(a.asteroid.oreName, marketPrices) * a.asteroid.quantity) / a.asteroid.volumeM3
@@ -150,7 +160,7 @@ export default function ResultsTable({ asteroids, fleet, shipProfiles, marketPri
       }
     });
     return r;
-  }, [results, sortCol, sortDir, marketPrices]);
+  }, [results, sortCol, sortDir, marketPrices, fleet]);
 
   if (asteroids.length === 0) {
     return (
@@ -198,6 +208,7 @@ export default function ResultsTable({ asteroids, fleet, shipProfiles, marketPri
   // Per-miner ISK stats
   const totalMiners    = fleet ? fleet.entries.reduce((s, e) => s + e.count, 0) : 0;
   const fieldHours     = totalTimeSec > 0 ? totalTimeSec / 3600 : 0;
+  const fieldIskPerSec = totalTimeSec > 0 && combinedISK > 0 ? combinedISK / totalTimeSec : 0;
   const iskPerMiner    = totalMiners > 0 && combinedISK > 0 ? combinedISK / totalMiners : 0;
   const iskPerMinerHr  = iskPerMiner > 0 && fieldHours > 0 ? iskPerMiner / fieldHours : 0;
 
@@ -215,11 +226,15 @@ export default function ResultsTable({ asteroids, fleet, shipProfiles, marketPri
       </div>
       <div className="results-metrics">
         <div className="metrics-group">
-          <div className="metrics-group-title">Performance Analytics</div>
+          <div className="metrics-group-title">Fleet Ops Metrics</div>
           <div className="fleet-stats-bar">
             <StatChip label="Fleet yield/sec"      value={stats ? `${stats.fleetYieldPerSec.toFixed(1)} m³/s` : '--'} />
             <StatChip label="Fleet yield/min"      value={stats ? `${Math.round(stats.fleetYieldPerSec * 60).toLocaleString()} m³` : '--'} />
             <StatChip label="Cargo full (fastest)" value={stats ? formatTime(stats.cargoFullTimeSec) : '--'} />
+            {pricesLoading
+              ? <StatChip label="Field ISK/sec" value="fetchingâ€¦" />
+              : <StatChip label="Field ISK/sec" value={fieldIskPerSec > 0 ? `${formatISK(fieldIskPerSec)}/s` : '--'} />
+            }
             {pricesLoading
               ? <StatChip label="ISK/miner/hr" value="fetching…" />
               : <StatChip
@@ -232,7 +247,7 @@ export default function ResultsTable({ asteroids, fleet, shipProfiles, marketPri
         </div>
 
         <div className="metrics-group">
-          <div className="metrics-group-title">Field Outcome & Value</div>
+          <div className="metrics-group-title">Field Value Metrics</div>
           <div className="fleet-stats-bar">
             <StatChip label="Total field time" value={fleet ? formatTime(totalTimeSec) : '--'} highlight />
             {pricesLoading
@@ -294,6 +309,7 @@ export default function ResultsTable({ asteroids, fleet, shipProfiles, marketPri
               <SortTh col="volume"    active={sortCol} dir={sortDir} onSort={handleSort}>Volume</SortTh>
               <SortTh col="time" active={sortCol} dir={sortDir} onSort={handleSort}>Time to Mine</SortTh>
               <SortTh col="pct"       active={sortCol} dir={sortDir} onSort={handleSort}>% of Field</SortTh>
+              {showPriceCols && <SortTh col="iskPerSec"  active={sortCol} dir={sortDir} onSort={handleSort} className="col-isk-header">ISK / sec</SortTh>}
               {showPriceCols && <SortTh col="iskPerM3"   active={sortCol} dir={sortDir} onSort={handleSort} className="col-isk-header">ISK / m³</SortTh>}
               {showPriceCols && <SortTh col="fieldValue" active={sortCol} dir={sortDir} onSort={handleSort} className="col-isk-header">Field Value</SortTh>}
             </tr>
@@ -311,6 +327,10 @@ export default function ResultsTable({ asteroids, fleet, shipProfiles, marketPri
               const scanPerM3  = scanTotal > 0 && r.asteroid.volumeM3 > 0
                 ? scanTotal / r.asteroid.volumeM3 : 0;
               const jitaTotal  = jitaPrice * r.asteroid.quantity;
+              const baseValue  = jitaTotal > 0 ? jitaTotal : scanTotal;
+              const iskPerSec  = fleet && Number.isFinite(r.timeSeconds) && r.timeSeconds > 0
+                ? baseValue / r.timeSeconds
+                : 0;
 
               return (
                 <tr key={r.asteroid.id} className={isSelected ? '' : 'row-excluded'}>
@@ -333,6 +353,16 @@ export default function ResultsTable({ asteroids, fleet, shipProfiles, marketPri
                       <span>{r.percentOfField.toFixed(1)}%</span>
                     </div>
                   </td>
+                  {showPriceCols && (
+                    <td className="col-isk">
+                      {pricesLoading
+                        ? <span className="price-loading-cell">...</span>
+                        : iskPerSec > 0
+                          ? <span className={jitaTotal > 0 ? 'price-jita' : 'price-scan'}>{formatISK(iskPerSec)}/s</span>
+                          : <span className="price-unknown">--</span>
+                      }
+                    </td>
+                  )}
                   {showPriceCols && (
                     <td className="col-isk">
                       {pricesLoading
@@ -369,6 +399,13 @@ export default function ResultsTable({ asteroids, fleet, shipProfiles, marketPri
               <td>{formatVolume(totalVolume)}</td>
               <td className="total-time">{fleet ? formatTime(totalTimeSec) : <span className="price-unknown">—</span>}</td>
               <td>{filteredTotalVolume > 0 ? `${((totalVolume / filteredTotalVolume) * 100).toFixed(1)}%` : '0.0%'}</td>
+              {showPriceCols && (
+                <td className="col-isk total-isk">
+                  {!pricesLoading && fieldIskPerSec > 0 &&
+                    <span className="price-total">{formatISK(fieldIskPerSec)}/s</span>
+                  }
+                </td>
+              )}
               {showPriceCols && (
                 <td className="col-isk total-isk">
                   {!pricesLoading && avgIskPerM3 > 0 &&
