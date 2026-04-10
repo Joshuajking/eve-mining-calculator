@@ -28,6 +28,7 @@ type SortCol = 'index' | 'ore' | 'volume' | 'time' | 'pct' | 'iskPerM3' | 'field
 type SortDir = 'asc' | 'desc';
 
 export default function ResultsTable({ asteroids, fleet, shipProfiles, marketPrices, pricesLoading, skillsMap, charImplants, charBoosters }: Props) {
+  const [hiddenOres, setHiddenOres] = useState<Set<string>>(new Set());
   const [excludedAsteroidIds, setExcludedAsteroidIds] = useState<Set<string>>(new Set());
   const [sortCol, setSortCol] = useState<SortCol>('index');
   const [sortDir, setSortDir] = useState<SortDir>('asc');
@@ -38,14 +39,37 @@ export default function ResultsTable({ asteroids, fleet, shipProfiles, marketPri
     else { setSortCol(col); setSortDir(col === 'ore' ? 'asc' : 'desc'); }
   }
 
+  // Unique ore names in scan order (first occurrence)
+  const oreTypes = useMemo(() => {
+    const seen = new Set<string>();
+    const list: string[] = [];
+    for (const a of asteroids) {
+      if (!seen.has(a.oreName)) { seen.add(a.oreName); list.push(a.oreName); }
+    }
+    return list;
+  }, [asteroids]);
+
+  function toggleOre(name: string) {
+    setHiddenOres((prev) => {
+      const next = new Set(prev);
+      if (next.has(name)) next.delete(name); else next.add(name);
+      return next;
+    });
+  }
+
+  const filteredAsteroids = useMemo(
+    () => asteroids.filter((a) => !hiddenOres.has(a.oreName)),
+    [asteroids, hiddenOres],
+  );
+
   const visibleAsteroids = useMemo(
-    () => asteroids.filter((a) => !excludedAsteroidIds.has(a.id)),
-    [asteroids, excludedAsteroidIds],
+    () => filteredAsteroids.filter((a) => !excludedAsteroidIds.has(a.id)),
+    [filteredAsteroids, excludedAsteroidIds],
   );
 
   const selectedCount = visibleAsteroids.length;
-  const allSelected = asteroids.length > 0 && selectedCount === asteroids.length;
-  const partiallySelected = selectedCount > 0 && selectedCount < asteroids.length;
+  const allSelected = filteredAsteroids.length > 0 && selectedCount === filteredAsteroids.length;
+  const partiallySelected = selectedCount > 0 && selectedCount < filteredAsteroids.length;
 
   useEffect(() => {
     if (!selectAllRef.current) return;
@@ -63,9 +87,17 @@ export default function ResultsTable({ asteroids, fleet, shipProfiles, marketPri
 
   function toggleAllAsteroids() {
     if (allSelected) {
-      setExcludedAsteroidIds(new Set(asteroids.map((a) => a.id)));
+      setExcludedAsteroidIds((prev) => {
+        const next = new Set(prev);
+        for (const a of filteredAsteroids) next.add(a.id);
+        return next;
+      });
     } else {
-      setExcludedAsteroidIds(new Set());
+      setExcludedAsteroidIds((prev) => {
+        const next = new Set(prev);
+        for (const a of filteredAsteroids) next.delete(a.id);
+        return next;
+      });
     }
   }
 
@@ -220,6 +252,27 @@ export default function ResultsTable({ asteroids, fleet, shipProfiles, marketPri
         </div>
       </div>
 
+      {/* Ore type filter pills */}
+      {oreTypes.length > 1 && (
+        <div className="ore-filter-bar">
+          <button
+            className={`ore-pill ${hiddenOres.size === 0 ? 'ore-pill-active' : 'ore-pill-hidden'}`}
+            onClick={() => setHiddenOres(hiddenOres.size === 0 ? new Set(oreTypes) : new Set())}
+          >
+            All
+          </button>
+          {oreTypes.map((name) => (
+            <button
+              key={name}
+              className={`ore-pill ${hiddenOres.has(name) ? 'ore-pill-hidden' : 'ore-pill-active'}`}
+              onClick={() => toggleOre(name)}
+            >
+              {name}
+            </button>
+          ))}
+        </div>
+      )}
+
 
       {/* Results table */}
       <div className="table-wrap">
@@ -234,7 +287,7 @@ export default function ResultsTable({ asteroids, fleet, shipProfiles, marketPri
                   checked={allSelected}
                   onChange={toggleAllAsteroids}
                   title={allSelected ? 'Deselect all' : 'Select all'}
-                  aria-label={allSelected ? 'Deselect all asteroids' : 'Select all asteroids'}
+                  aria-label={allSelected ? 'Deselect all visible asteroids' : 'Select all visible asteroids'}
                 />
               </th>
               <SortTh col="index"     active={sortCol} dir={sortDir} onSort={handleSort}>#</SortTh>
@@ -327,7 +380,7 @@ export default function ResultsTable({ asteroids, fleet, shipProfiles, marketPri
             <tr className="total-row">
               <td></td>
               <td></td>
-              <td>TOTAL ({visibleAsteroids.length}{visibleAsteroids.length !== asteroids.length ? ` of ${asteroids.length}` : ''} asteroids)</td>
+              <td>TOTAL ({visibleAsteroids.length}{visibleAsteroids.length !== filteredAsteroids.length ? ` of ${filteredAsteroids.length}` : ''} asteroids)</td>
               <td>{formatVolume(totalVolume)}</td>
               <td className="total-time">{fleet ? formatTime(totalTimeSec) : <span className="price-unknown">—</span>}</td>
               <td>100%</td>
