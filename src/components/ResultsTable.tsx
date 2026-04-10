@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { AsteroidRow, FleetProfile, ShipProfile } from '../types';
 import type { StoredSkills } from '../services/esi/types';
 import { computeFleetStats, computeMiningResults, formatTime, formatVolume, formatISK } from '../utils/calculations';
@@ -28,34 +28,46 @@ type SortCol = 'index' | 'ore' | 'volume' | 'time' | 'pct' | 'iskPerM3' | 'field
 type SortDir = 'asc' | 'desc';
 
 export default function ResultsTable({ asteroids, fleet, shipProfiles, marketPrices, pricesLoading, skillsMap, charImplants, charBoosters }: Props) {
-  const [hiddenOres, setHiddenOres] = useState<Set<string>>(new Set());
+  const [excludedAsteroidIds, setExcludedAsteroidIds] = useState<Set<string>>(new Set());
   const [sortCol, setSortCol] = useState<SortCol>('index');
   const [sortDir, setSortDir] = useState<SortDir>('asc');
+  const selectAllRef = useRef<HTMLInputElement | null>(null);
 
   function handleSort(col: SortCol) {
     if (sortCol === col) setSortDir((d) => d === 'asc' ? 'desc' : 'asc');
     else { setSortCol(col); setSortDir(col === 'ore' ? 'asc' : 'desc'); }
   }
 
-  // Unique ore names in scan order (first occurrence)
-  const oreTypes = useMemo(() => {
-    const seen = new Set<string>();
-    const list: string[] = [];
-    for (const a of asteroids) {
-      if (!seen.has(a.oreName)) { seen.add(a.oreName); list.push(a.oreName); }
-    }
-    return list;
-  }, [asteroids]);
+  const visibleAsteroids = useMemo(
+    () => asteroids.filter((a) => !excludedAsteroidIds.has(a.id)),
+    [asteroids, excludedAsteroidIds],
+  );
 
-  function toggleOre(name: string) {
-    setHiddenOres((prev) => {
+  const selectedCount = visibleAsteroids.length;
+  const allSelected = asteroids.length > 0 && selectedCount === asteroids.length;
+  const partiallySelected = selectedCount > 0 && selectedCount < asteroids.length;
+
+  useEffect(() => {
+    if (!selectAllRef.current) return;
+    selectAllRef.current.indeterminate = partiallySelected;
+  }, [partiallySelected]);
+
+  function toggleAsteroid(id: string) {
+    setExcludedAsteroidIds((prev) => {
       const next = new Set(prev);
-      if (next.has(name)) next.delete(name); else next.add(name);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
       return next;
     });
   }
 
-  const visibleAsteroids = hiddenOres.size === 0 ? asteroids : asteroids.filter((a) => !hiddenOres.has(a.oreName));
+  function toggleAllAsteroids() {
+    if (allSelected) {
+      setExcludedAsteroidIds(new Set(asteroids.map((a) => a.id)));
+    } else {
+      setExcludedAsteroidIds(new Set());
+    }
+  }
 
   // Always build result rows — fleet adds timeSeconds, otherwise Infinity
   const results = useMemo(() => {
@@ -209,32 +221,22 @@ export default function ResultsTable({ asteroids, fleet, shipProfiles, marketPri
       </div>
 
 
-      {/* Ore type filter pills */}
-      {oreTypes.length > 1 && (
-        <div className="ore-filter-bar">
-          <button
-            className={`ore-pill ${hiddenOres.size === 0 ? 'ore-pill-active' : 'ore-pill-hidden'}`}
-            onClick={() => setHiddenOres(hiddenOres.size === 0 ? new Set(oreTypes) : new Set())}
-          >
-            All
-          </button>
-          {oreTypes.map((name) => (
-            <button
-              key={name}
-              className={`ore-pill ${hiddenOres.has(name) ? 'ore-pill-hidden' : 'ore-pill-active'}`}
-              onClick={() => toggleOre(name)}
-            >
-              {name}
-            </button>
-          ))}
-        </div>
-      )}
-
       {/* Results table */}
       <div className="table-wrap">
         <table className="results-table">
           <thead>
             <tr>
+              <th className="col-select-header">
+                <input
+                  ref={selectAllRef}
+                  type="checkbox"
+                  className="row-select-checkbox"
+                  checked={allSelected}
+                  onChange={toggleAllAsteroids}
+                  title={allSelected ? 'Deselect all' : 'Select all'}
+                  aria-label={allSelected ? 'Deselect all asteroids' : 'Select all asteroids'}
+                />
+              </th>
               <SortTh col="index"     active={sortCol} dir={sortDir} onSort={handleSort}>#</SortTh>
               <SortTh col="ore"       active={sortCol} dir={sortDir} onSort={handleSort}>Ore Type</SortTh>
               <SortTh col="volume"    active={sortCol} dir={sortDir} onSort={handleSort}>Volume</SortTh>
@@ -264,6 +266,15 @@ export default function ResultsTable({ asteroids, fleet, shipProfiles, marketPri
 
               return (
                 <tr key={r.asteroid.id}>
+                  <td className="col-select">
+                    <input
+                      type="checkbox"
+                      className="row-select-checkbox"
+                      checked={!excludedAsteroidIds.has(r.asteroid.id)}
+                      onChange={() => toggleAsteroid(r.asteroid.id)}
+                      aria-label={`Include ${r.asteroid.oreName}`}
+                    />
+                  </td>
                   <td className="col-num">{i + 1}</td>
                   <td className="col-ore">{r.asteroid.oreName}</td>
                   <td className="col-vol">{formatVolume(r.asteroid.volumeM3)}</td>
@@ -315,7 +326,8 @@ export default function ResultsTable({ asteroids, fleet, shipProfiles, marketPri
           <tfoot>
             <tr className="total-row">
               <td></td>
-              <td>TOTAL ({visibleAsteroids.length}{hiddenOres.size > 0 ? ` of ${asteroids.length}` : ''} asteroids)</td>
+              <td></td>
+              <td>TOTAL ({visibleAsteroids.length}{visibleAsteroids.length !== asteroids.length ? ` of ${asteroids.length}` : ''} asteroids)</td>
               <td>{formatVolume(totalVolume)}</td>
               <td className="total-time">{fleet ? formatTime(totalTimeSec) : <span className="price-unknown">—</span>}</td>
               <td>100%</td>

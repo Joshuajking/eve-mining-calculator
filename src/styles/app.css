@@ -461,6 +461,57 @@ html, body, #root {
 .results-table tbody tr:hover td { background: var(--bg-hover); }
 
 .col-num  { color: var(--text-dim); font-size: 11px; width: 32px; }
+.col-select-header,
+.col-select {
+  width: 34px;
+  text-align: center !important;
+  padding-left: 6px !important;
+  padding-right: 6px !important;
+}
+
+.row-select-checkbox {
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border: 1px solid var(--border-bright);
+  border-radius: 50%;
+  background: #0a0e14;
+  cursor: pointer;
+  position: relative;
+  vertical-align: middle;
+}
+
+.row-select-checkbox:checked {
+  border-color: var(--gold);
+  background: var(--gold-dim);
+}
+
+.row-select-checkbox:checked::after {
+  content: '';
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--gold-bright);
+  top: 3px;
+  left: 3px;
+}
+
+.row-select-checkbox:indeterminate {
+  border-color: var(--gold);
+  background: #1f2530;
+}
+
+.row-select-checkbox:indeterminate::after {
+  content: '';
+  position: absolute;
+  width: 6px;
+  height: 2px;
+  background: var(--gold-bright);
+  top: 5px;
+  left: 3px;
+  border-radius: 1px;
+}
 .col-ore  { color: var(--text-primary); font-weight: 500; }
 .col-vol  { color: var(--text-secondary); font-family: var(--font-mono); white-space: nowrap; }
 .col-time { color: var(--gold-bright); font-family: var(--font-mono); font-weight: 600; white-space: nowrap; }
