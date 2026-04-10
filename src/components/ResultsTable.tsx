@@ -228,6 +228,7 @@ export default function ResultsTable({ asteroids, fleet, shipProfiles, marketPri
             <StatChip label="Fleet yield/sec"      value={stats ? `${stats.fleetYieldPerSec.toFixed(1)} m³/s` : '--'} />
             <StatChip label="Fleet yield/min"      value={stats ? `${Math.round(stats.fleetYieldPerSec * 60).toLocaleString()} m³` : '--'} />
             <StatChip label="Fleet yield/hr"       value={stats ? `${Math.round(stats.fleetYieldPerSec * 3600).toLocaleString()} m³` : '--'} />
+            <StatChip label="Total field volume"   value={formatVolume(totalVolume)} />
             <StatChip
               label="Fleet hold (compressed ore/moon)"
               value={fleet ? formatVolume(fleetCompressedEqOreM3) : '--'}
