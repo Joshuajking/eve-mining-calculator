@@ -2,7 +2,6 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { AsteroidRow, FleetProfile, ShipProfile } from '../types';
 import type { StoredSkills } from '../services/esi/types';
 import { computeFleetStats, computeMiningResults, formatTime, formatVolume, formatISK } from '../utils/calculations';
-import { detectScanType } from '../utils/parseScan';
 import { getOreTypeId } from '../data/oreTypeIds';
 import { getCompressedTypeId, COMPRESSION_RATIO } from '../data/compressedOreIds';
 
@@ -23,13 +22,6 @@ function getUnitPrice(oreName: string, marketPrices: Record<number, number>): nu
   if (typeId === null) return 0;
   return marketPrices[typeId] ?? 0;
 }
-
-/** Compression ratio by resource type: ore/moon=100:1, ice/gas=10:1. */
-function getCompressionRatioForAsteroid(a: AsteroidRow): number {
-  const t = detectScanType([a]);
-  return (t === 'ice bodies' || t === 'gas clouds') ? 10 : 100;
-}
-
 
 type SortCol = 'index' | 'ore' | 'volume' | 'time' | 'pct' | 'iskPerM3' | 'fieldValue';
 type SortDir = 'asc' | 'desc';
@@ -214,15 +206,8 @@ export default function ResultsTable({ asteroids, fleet, shipProfiles, marketPri
         return sum + (ship ? ship.cargoSize * entry.count : 0);
       }, 0)
     : 0;
-  const selectedCompressedVolumeM3 = selectedAsteroids.reduce(
-    (sum, a) => sum + a.volumeM3 / getCompressionRatioForAsteroid(a),
-    0,
-  );
-  const effectiveCompressionRatio = selectedCompressedVolumeM3 > 0
-    ? totalVolume / selectedCompressedVolumeM3
-    : 0;
-  const fleetCompressedEqM3 = fleetRawHoldM3 * effectiveCompressionRatio;
-  const compressionTooltip = 'Compression ratios: ore/moon x100, ice/gas x10. Mixed selections use a weighted effective ratio based on selected rows.';
+  const fleetCompressedEqOreM3 = fleetRawHoldM3 * 100;
+  const fleetCompressedEqIceGasM3 = fleetRawHoldM3 * 10;
 
   return (
     <section className="panel results-panel">
@@ -244,10 +229,16 @@ export default function ResultsTable({ asteroids, fleet, shipProfiles, marketPri
             <StatChip label="Fleet yield/min"      value={stats ? `${Math.round(stats.fleetYieldPerSec * 60).toLocaleString()} m³` : '--'} />
             <StatChip label="Fleet yield/hr"       value={stats ? `${Math.round(stats.fleetYieldPerSec * 3600).toLocaleString()} m³` : '--'} />
             <StatChip
-              label="Fleet hold (compressed eq)"
-              value={fleet && fleetCompressedEqM3 > 0 ? formatVolume(fleetCompressedEqM3) : '--'}
-              subValue={fleet && effectiveCompressionRatio > 0 ? `(x${effectiveCompressionRatio.toFixed(1)})` : undefined}
-              tooltip={compressionTooltip}
+              label="Fleet hold (compressed ore/moon)"
+              value={fleet ? formatVolume(fleetCompressedEqOreM3) : '--'}
+              subValue={fleet ? '(x100)' : undefined}
+              tooltip="Ore and moon compression ratio: 100:1"
+            />
+            <StatChip
+              label="Fleet hold (compressed ice/gas)"
+              value={fleet ? formatVolume(fleetCompressedEqIceGasM3) : '--'}
+              subValue={fleet ? '(x10)' : undefined}
+              tooltip="Ice and gas compression ratio: 10:1"
             />
             <StatChip label="Cargo full (fastest)" value={stats ? formatTime(stats.cargoFullTimeSec) : '--'} />
             {pricesLoading
