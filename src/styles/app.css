@@ -547,17 +547,27 @@ html, body, #root {
 }
 .col-pct-header,
 .col-pct {
-  width: 112px;
+  width: 92px;
 }
 .col-vol  { color: var(--text-secondary); font-family: var(--font-mono); white-space: nowrap; }
 .col-time { color: var(--gold-bright); font-family: var(--font-mono); font-weight: 600; white-space: nowrap; }
 
-.col-pct { min-width: 120px; }
+.col-pct { min-width: 92px; }
+.col-pct-header {
+  padding-right: 4px !important;
+}
+.col-pct {
+  padding-right: 4px !important;
+}
 
 /* ISK price columns */
 .col-isk-header { text-align: right !important; width: 130px; }
 .col-isk        { font-family: var(--font-mono); font-size: 12px; white-space: nowrap; text-align: right; width: 130px; }
 .col-isk-total  { font-weight: 600; width: 150px; }
+.col-isk-header,
+.col-isk {
+  padding-left: 6px !important;
+}
 .price-jita         { color: var(--gold-bright); }
 .price-scan         { color: var(--green); }
 .price-unknown      { color: var(--text-dim); font-size: 11px; }
