@@ -29,7 +29,7 @@ interface PriceCache {
 
 function loadCache(): PriceCache {
   try {
-    const raw = localStorage.getItem(CACHE_KEY);
+    const raw = browserStore.getItem(CACHE_KEY);
     if (!raw) return { prices: {}, fetchedAt: 0 };
     const cached = JSON.parse(raw) as PriceCache;
     if (Date.now() - cached.fetchedAt > CACHE_TTL_MS) return { prices: {}, fetchedAt: 0 };
@@ -41,7 +41,7 @@ function loadCache(): PriceCache {
 
 function saveCache(prices: Record<number, number>) {
   try {
-    localStorage.setItem(CACHE_KEY, JSON.stringify({ prices, fetchedAt: Date.now() } satisfies PriceCache));
+    browserStore.setItem(CACHE_KEY, JSON.stringify({ prices, fetchedAt: Date.now() } satisfies PriceCache));
   } catch { /* quota exceeded or private browsing — silently ignore */ }
 }
 
@@ -81,7 +81,7 @@ export async function fetchJitaPrices(typeIds: number[]): Promise<Record<number,
 
 /** Clear the cached prices (e.g. force-refresh) */
 export function clearPriceCache() {
-  localStorage.removeItem(CACHE_KEY);
+  browserStore.removeItem(CACHE_KEY);
 }
 
 /**
@@ -91,7 +91,7 @@ export function clearPriceCache() {
  */
 export function purgeMissingFromCache(typeIds: number[]): void {
   try {
-    const raw = localStorage.getItem(CACHE_KEY);
+    const raw = browserStore.getItem(CACHE_KEY);
     if (!raw) return;
     const cached = JSON.parse(raw) as PriceCache;
     let changed = false;
@@ -101,6 +101,6 @@ export function purgeMissingFromCache(typeIds: number[]): void {
         changed = true;
       }
     }
-    if (changed) localStorage.setItem(CACHE_KEY, JSON.stringify(cached));
+    if (changed) browserStore.setItem(CACHE_KEY, JSON.stringify(cached));
   } catch { /* ignore */ }
 }
