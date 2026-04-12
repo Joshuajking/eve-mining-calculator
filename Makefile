@@ -3,7 +3,7 @@ SHELL := /bin/bash
 NVM_DIR ?= $(HOME)/.nvm
 NVM_SH := $(NVM_DIR)/nvm.sh
 
-.PHONY: lint build test dev preview docker-up docker-down docker-logs check-node
+.PHONY: lint build test dev start preview docker-up docker-down docker-logs check-node
 
 run-with-node = source "$(NVM_SH)" && nvm use >/dev/null && $(1)
 
@@ -21,7 +21,10 @@ test: check-node
 	@$(call run-with-node,npm test)
 
 dev: check-node
-	@$(call run-with-node,npm run dev -- --host 0.0.0.0 --port 5173)
+	@$(call run-with-node,npm run dev)
+
+start: check-node
+	@$(call run-with-node,npm run start)
 
 preview: check-node
 	@$(call run-with-node,npm run preview -- --host 0.0.0.0 --port 4173)

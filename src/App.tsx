@@ -14,6 +14,7 @@ import { parseScan } from './utils/parseScan';
 import { lookupModule } from './data/miningModules';
 import { getHullBonus } from './data/shipHullBonuses';
 import './styles/app.css';
+import { browserStore } from './services/persistence/browserStore';
 
 // ── localStorage keys ─────────────────────────────────────────────────────────
 const KEY_SHIPS        = 'emc_ship_profiles';
@@ -30,7 +31,7 @@ const KEY_THEORY_BOOSTER = 'emc_theory_booster';          // TheoryBooster
 
 // ── Migration from v1 flat FleetProfile format ────────────────────────────────
 function migrateV1(): { ships: ShipProfile[]; fleets: FleetProfile[] } | null {
-  const raw = localStorage.getItem('emc_profiles');
+  const raw = browserStore.getItem('emc_profiles');
   if (!raw) return null;
   try {
     const old = JSON.parse(raw) as Array<Record<string, unknown>>;
@@ -61,22 +62,22 @@ function migrateV1(): { ships: ShipProfile[]; fleets: FleetProfile[] } | null {
         boost: { active: false, cycleTimeReduction: 0, yieldBonus: 0, extraTurrets: 0, residueReduction: 0 },
       });
     }
-    localStorage.removeItem('emc_profiles');
-    localStorage.removeItem('emc_active_profile_id');
+    browserStore.removeItem('emc_profiles');
+    browserStore.removeItem('emc_active_profile_id');
     return { ships, fleets };
   } catch { return null; }
 }
 
 // Migrate single-character v1 ESI auth to the new multi-char array format
 function migrateEsiV1(): { characters: StoredAuth[]; skillsMap: Record<number, StoredSkills> } | null {
-  const authRaw   = localStorage.getItem('emc_esi_auth');
-  const skillsRaw = localStorage.getItem('emc_esi_skills');
+  const authRaw   = browserStore.getItem('emc_esi_auth');
+  const skillsRaw = browserStore.getItem('emc_esi_skills');
   if (!authRaw) return null;
   try {
     const auth: StoredAuth     = JSON.parse(authRaw);
     const skills: StoredSkills = skillsRaw ? JSON.parse(skillsRaw) : { skills: {}, fetchedAt: 0 };
-    localStorage.removeItem('emc_esi_auth');
-    localStorage.removeItem('emc_esi_skills');
+    browserStore.removeItem('emc_esi_auth');
+    browserStore.removeItem('emc_esi_skills');
     return { characters: [auth], skillsMap: { [auth.characterId]: skills } };
   } catch { return null; }
 }
@@ -126,7 +127,7 @@ function migrateModuleStats(ships: ShipProfile[]): { ships: ShipProfile[]; chang
 
 function loadJSON<T>(key: string, fallback: T): T {
   try {
-    const raw = localStorage.getItem(key);
+    const raw = browserStore.getItem(key);
     return raw ? (JSON.parse(raw) as T) : fallback;
   } catch { return fallback; }
 }
@@ -135,28 +136,28 @@ function initState() {
   const migrated = migrateV1();
   let   ships    = migrated?.ships   ?? loadJSON<ShipProfile[]>(KEY_SHIPS, []);
   const fleets   = migrated?.fleets  ?? loadJSON<FleetProfile[]>(KEY_FLEETS, []);
-  const activeId = localStorage.getItem(KEY_ACTIVE);
+  const activeId = browserStore.getItem(KEY_ACTIVE);
   if (migrated) {
-    localStorage.setItem(KEY_SHIPS, JSON.stringify(ships));
-    localStorage.setItem(KEY_FLEETS, JSON.stringify(fleets));
+    browserStore.setItem(KEY_SHIPS, JSON.stringify(ships));
+    browserStore.setItem(KEY_FLEETS, JSON.stringify(fleets));
   }
 
   // Re-resolve module stats and cargo from the current library (handles corrections)
   const modMigration = migrateModuleStats(ships);
   if (modMigration.changed) {
     ships = modMigration.ships;
-    localStorage.setItem(KEY_SHIPS, JSON.stringify(ships));
+    browserStore.setItem(KEY_SHIPS, JSON.stringify(ships));
   }
 
   const esiMigrated = migrateEsiV1();
   const characters  = esiMigrated?.characters ?? loadJSON<StoredAuth[]>(KEY_CHARACTERS, []);
   const skillsMap   = esiMigrated?.skillsMap  ?? loadJSON<Record<number, StoredSkills>>(KEY_SKILLS, {});
   if (esiMigrated) {
-    localStorage.setItem(KEY_CHARACTERS, JSON.stringify(characters));
-    localStorage.setItem(KEY_SKILLS, JSON.stringify(skillsMap));
+    browserStore.setItem(KEY_CHARACTERS, JSON.stringify(characters));
+    browserStore.setItem(KEY_SKILLS, JSON.stringify(skillsMap));
   }
 
-  const activeCharId    = Number(localStorage.getItem(KEY_ACTIVE_CHAR)) || characters[0]?.characterId || null;
+  const activeCharId    = Number(browserStore.getItem(KEY_ACTIVE_CHAR)) || characters[0]?.characterId || null;
   const charAssignments = loadJSON<Record<number, string>>(KEY_CHAR_ASSIGN, {});
   const charImplants    = loadJSON<Record<number, number[]>>(KEY_CHAR_IMPLANTS, {});
   const charBoosters    = loadJSON<Record<number, number>>(KEY_CHAR_BOOSTERS, {});
@@ -191,7 +192,7 @@ export default function App() {
   const [fleets,    setFleets]    = useState<FleetProfile[]>(init.fleets);
   const [activeId,  setActiveId]  = useState<string | null>(init.activeId);
   const [asteroids, setAsteroids] = useState<AsteroidRow[]>(() => {
-    const saved = localStorage.getItem('emc_scan_text');
+    const saved = browserStore.getItem('emc_scan_text');
     if (!saved) return [];
     try { const rows = parseScan(saved); return rows.length > 0 ? rows : []; }
     catch { return []; }
@@ -221,23 +222,23 @@ export default function App() {
   });
 
   // Persist
-  useEffect(() => { localStorage.setItem(KEY_SHIPS,  JSON.stringify(ships));  }, [ships]);
-  useEffect(() => { localStorage.setItem(KEY_FLEETS, JSON.stringify(fleets)); }, [fleets]);
+  useEffect(() => { browserStore.setItem(KEY_SHIPS,  JSON.stringify(ships));  }, [ships]);
+  useEffect(() => { browserStore.setItem(KEY_FLEETS, JSON.stringify(fleets)); }, [fleets]);
   useEffect(() => {
-    if (activeId) localStorage.setItem(KEY_ACTIVE, activeId);
-    else localStorage.removeItem(KEY_ACTIVE);
+    if (activeId) browserStore.setItem(KEY_ACTIVE, activeId);
+    else browserStore.removeItem(KEY_ACTIVE);
   }, [activeId]);
-  useEffect(() => { localStorage.setItem(KEY_CHARACTERS, JSON.stringify(characters)); }, [characters]);
-  useEffect(() => { localStorage.setItem(KEY_SKILLS, JSON.stringify(skillsMap)); }, [skillsMap]);
-  useEffect(() => { localStorage.setItem(KEY_CHAR_IMPLANTS, JSON.stringify(charImplants)); }, [charImplants]);
-  useEffect(() => { localStorage.setItem(KEY_CHAR_BOOSTERS, JSON.stringify(charBoosters)); }, [charBoosters]);
+  useEffect(() => { browserStore.setItem(KEY_CHARACTERS, JSON.stringify(characters)); }, [characters]);
+  useEffect(() => { browserStore.setItem(KEY_SKILLS, JSON.stringify(skillsMap)); }, [skillsMap]);
+  useEffect(() => { browserStore.setItem(KEY_CHAR_IMPLANTS, JSON.stringify(charImplants)); }, [charImplants]);
+  useEffect(() => { browserStore.setItem(KEY_CHAR_BOOSTERS, JSON.stringify(charBoosters)); }, [charBoosters]);
   useEffect(() => {
-    if (activeCharId) localStorage.setItem(KEY_ACTIVE_CHAR, String(activeCharId));
-    else localStorage.removeItem(KEY_ACTIVE_CHAR);
+    if (activeCharId) browserStore.setItem(KEY_ACTIVE_CHAR, String(activeCharId));
+    else browserStore.removeItem(KEY_ACTIVE_CHAR);
   }, [activeCharId]);
-  useEffect(() => { localStorage.setItem(KEY_CHAR_ASSIGN,    JSON.stringify(charAssignments)); }, [charAssignments]);
-  useEffect(() => { localStorage.setItem(KEY_THEORY_CHARS,   JSON.stringify(theoryChars));   }, [theoryChars]);
-  useEffect(() => { localStorage.setItem(KEY_THEORY_BOOSTER, JSON.stringify(theoryBooster)); }, [theoryBooster]);
+  useEffect(() => { browserStore.setItem(KEY_CHAR_ASSIGN,    JSON.stringify(charAssignments)); }, [charAssignments]);
+  useEffect(() => { browserStore.setItem(KEY_THEORY_CHARS,   JSON.stringify(theoryChars));   }, [theoryChars]);
+  useEffect(() => { browserStore.setItem(KEY_THEORY_BOOSTER, JSON.stringify(theoryBooster)); }, [theoryBooster]);
 
   // Fetch Jita prices whenever the asteroid list changes; retry for missing IDs
   useEffect(() => {

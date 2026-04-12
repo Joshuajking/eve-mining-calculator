@@ -8,7 +8,8 @@ A React + TypeScript app for planning EVE Online mining fleets, comparing ore fi
 - Compare ore volume, time-to-mine, and ISK metrics.
 - Manage saved ship profiles and fleet profiles.
 - Log in with EVE SSO and import character skills, implants, and booster effects.
-- Run as a local dev app or as a containerized static build served by nginx.
+- Persist app data in a local SQLite database through the bundled local API.
+- Export and import profile-only data without bundling ESI auth tokens.
 
 ## Requirements
 
@@ -17,7 +18,7 @@ A React + TypeScript app for planning EVE Online mining fleets, comparing ore fi
 - `nvm` recommended for local setup on Linux/WSL.
 - Docker with Compose if you want to run the container image.
 
-This repo uses Vite `8` and Vitest `4`. Node `18` is too old and will fail during `build` and `test`.
+This repo uses Vite `8`, Vitest `4`, and Node's built-in SQLite support on Node `22`.
 
 ## Local Development
 
@@ -34,13 +35,15 @@ nvm use
 npm ci
 ```
 
-3. Start the dev server:
+3. Start the local API and Vite dev server together:
 
 ```bash
-npm run dev -- --host 0.0.0.0 --port 5173
+npm run dev
 ```
 
 4. Open `http://localhost:5173`
+
+The Vite dev server proxies `/api` to the local persistence API on port `5174`.
 
 If you use `make`, the targets automatically run through `nvm use`:
 
@@ -50,6 +53,22 @@ make build
 make test
 make dev
 ```
+
+## Production-Like Local Run
+
+Build the frontend bundle:
+
+```bash
+npm run build
+```
+
+Then serve the built app plus the local SQLite-backed API:
+
+```bash
+npm run start
+```
+
+The SQLite database is created under `.data/eve-mining-calculator.sqlite` by default.
 
 ## Container Run
 
@@ -67,7 +86,7 @@ Stop it with:
 docker compose down
 ```
 
-The container serves the production build through nginx on port `80`, mapped to host port `5173`.
+Container data persists in the Docker volume `eve-mining-calculator-data`.
 
 ## ESI Setup
 
@@ -83,27 +102,20 @@ Create an application at EVE Developers with:
 
 - Connection type: `Authentication & API Access`
 - Callback URL for local dev: `http://localhost:5173/callback`
-- Callback URL for container use: `http://localhost:5173/callback`
+- Callback URL for local backend run: `http://localhost:5173/callback`
 - Scopes:
   - `esi-skills.read_skills.v1`
   - `esi-clones.read_implants.v1`
 
 The callback path is derived from `window.location.origin`, so the host and port must match the URL you actually use in the browser.
 
-## Useful Commands
+## Persistence API
 
-```bash
-npm run lint
-npm run build
-npm test
-make lint
-make build
-make test
-```
+The local API exposes:
 
-## WSL Notes
+- `GET /api/state`
+- `PUT /api/state`
+- `GET /api/export/profiles`
+- `POST /api/import/profiles`
 
-- If WSL shows `docker: command not found`, enable this distro under Docker Desktop:
-  `Settings -> Resources -> WSL Integration`.
-- If Docker commands launched from WSL fail before connecting, Docker Desktop itself may not be running.
-- If `build` or `test` fails with Vite or Vitest startup errors on Node `18`, switch this shell to Node `22` with `nvm use`.
+Profile export/import excludes ESI auth tokens and market cache.

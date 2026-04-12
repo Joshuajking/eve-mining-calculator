@@ -239,6 +239,7 @@ export default function ResultsTable({ asteroids, fleet, shipProfiles, marketPri
           </div>
           <div className="fleet-stats-bar">
             <StatChip label="Total field volume"   value={formatVolume(totalVolume)} />
+            <StatChip label="Fleet Cap" value={fleet ? formatVolume(fleetRawHoldM3) : '--'} />
             <StatChip
               label="Fleet hold (compressed ore/moon)"
               value={fleet ? formatVolume(fleetCompressedEqOreM3) : '--'}

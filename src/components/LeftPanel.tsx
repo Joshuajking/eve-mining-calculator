@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { browserStore } from '../services/persistence/browserStore';
 import type { ShipProfile, FleetProfile, AsteroidRow, TheoryChar, TheoryBooster } from '../types';
 import type { StoredAuth, StoredSkills } from '../services/esi/types';
 import ShipProfileManager from './ShipProfileManager';
@@ -59,13 +60,13 @@ const VALID_TABS: Tab[] = ['overview', 'characters', 'ships', 'fleets'];
 
 export default function LeftPanel(props: Props) {
   const [tab, setTab] = useState<Tab>(() => {
-    const saved = localStorage.getItem('emc_active_tab');
+    const saved = browserStore.getItem('emc_active_tab');
     return (VALID_TABS.includes(saved as Tab) ? saved : 'overview') as Tab;
   });
 
   function handleSetTab(t: Tab) {
     setTab(t);
-    localStorage.setItem('emc_active_tab', t);
+    browserStore.setItem('emc_active_tab', t);
   }
 
   return (

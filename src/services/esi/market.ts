@@ -3,12 +3,13 @@
  * https://market.fuzzwork.co.uk/aggregates/?station=60003760&types=1230,1228,...
  *
  * Returns sell.min (lowest Jita sell order = Jita sell price) per type ID.
- * Results are cached in localStorage for CACHE_TTL_MS.
+ * Results are cached in the persistent browser store for CACHE_TTL_MS.
  */
 
 const FUZZWORK_BASE = 'https://market.fuzzwork.co.uk/aggregates/';
 const JITA_STATION  = '60003760';           // Jita IV - Moon 4 - Caldari Navy Assembly Plant
 const CACHE_KEY     = 'emc_market_prices';
+import { browserStore } from '../persistence/browserStore';
 const CACHE_TTL_MS  = 60 * 60 * 1000;       // 1 hour
 
 // The API returns strings for non-zero values and the number 0 for empty markets.

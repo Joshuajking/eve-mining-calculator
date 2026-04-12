@@ -8,6 +8,7 @@ import { getHullBonus } from '../data/shipHullBonuses';
 import { SKILL_IDS } from '../data/skillIds';
 import { getCompressedTypeId, COMPRESSION_RATIO } from '../data/compressedOreIds';
 import TheoryCraftingTab from './TheoryCraftingTab';
+import { browserStore } from '../services/persistence/browserStore';
 
 interface Props {
   // fleet mode
@@ -128,7 +129,7 @@ export default function OverviewTab({
   onSetTheoryChars, onSetTheoryBooster, onSetTheorySession,
 }: Props) {
   const [mode, setMode] = useState<Mode>(() => {
-    const saved = localStorage.getItem(KEY_OVERVIEW_MODE);
+    const saved = browserStore.getItem(KEY_OVERVIEW_MODE);
     return VALID_MODES.includes(saved as Mode) ? (saved as Mode) : 'fleet';
   });
   const [snapSort, setSnapSort] = useState<SnapCol>('iskPerM3');
@@ -140,9 +141,9 @@ export default function OverviewTab({
   }
 
   // ── Scan state (scanText persisted across refreshes) ───────────────────────
-  const [scanText,  setScanText]  = useState(() => localStorage.getItem('emc_scan_text') ?? '');
+  const [scanText,  setScanText]  = useState(() => browserStore.getItem('emc_scan_text') ?? '');
   const [parsed,    setParsed]    = useState<AsteroidRow[] | null>(() => {
-    const saved = localStorage.getItem('emc_scan_text');
+    const saved = browserStore.getItem('emc_scan_text');
     if (!saved) return null;
     try {
       const rows = parseScan(saved);
@@ -226,12 +227,12 @@ export default function OverviewTab({
 
   // Persist scan text to localStorage whenever it changes
   useEffect(() => {
-    if (scanText) localStorage.setItem('emc_scan_text', scanText);
-    else localStorage.removeItem('emc_scan_text');
+    if (scanText) browserStore.setItem('emc_scan_text', scanText);
+    else browserStore.removeItem('emc_scan_text');
   }, [scanText]);
 
   useEffect(() => {
-    localStorage.setItem(KEY_OVERVIEW_MODE, mode);
+    browserStore.setItem(KEY_OVERVIEW_MODE, mode);
   }, [mode]);
 
   // On first mount, push any restored parsed rows up to the parent (ResultsTable)
@@ -263,7 +264,7 @@ export default function OverviewTab({
     setScanText('');
     setParsed(null);
     setScanError('');
-    localStorage.removeItem('emc_scan_text');
+    browserStore.removeItem('emc_scan_text');
     onParsed([]);
   }
 
