@@ -1,73 +1,109 @@
-# React + TypeScript + Vite
+# EVE Mining Fleet Calculator
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+A React + TypeScript app for planning EVE Online mining fleets, comparing ore fields, and importing character skill data through ESI.
 
-Currently, two official plugins are available:
+## Current Scope
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+- Paste survey scan output and estimate field depletion time.
+- Compare ore volume, time-to-mine, and ISK metrics.
+- Manage saved ship profiles and fleet profiles.
+- Log in with EVE SSO and import character skills, implants, and booster effects.
+- Run as a local dev app or as a containerized static build served by nginx.
 
-## React Compiler
+## Requirements
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+- Node.js `22.12+` on the `22.x` major.
+- `npm` compatible with the selected Node version.
+- `nvm` recommended for local setup on Linux/WSL.
+- Docker with Compose if you want to run the container image.
 
-## Expanding the ESLint configuration
+This repo uses Vite `8` and Vitest `4`. Node `18` is too old and will fail during `build` and `test`.
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
+## Local Development
 
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
+1. Install and select the project Node version:
 
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+```bash
+nvm install
+nvm use
 ```
 
-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
+2. Install dependencies:
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
-
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+```bash
+npm ci
 ```
+
+3. Start the dev server:
+
+```bash
+npm run dev -- --host 0.0.0.0 --port 5173
+```
+
+4. Open `http://localhost:5173`
+
+If you use `make`, the targets automatically run through `nvm use`:
+
+```bash
+make lint
+make build
+make test
+make dev
+```
+
+## Container Run
+
+Build and start the container:
+
+```bash
+docker compose up --build -d
+```
+
+Open `http://localhost:5173`
+
+Stop it with:
+
+```bash
+docker compose down
+```
+
+The container serves the production build through nginx on port `80`, mapped to host port `5173`.
+
+## ESI Setup
+
+The app reads `VITE_ESI_CLIENT_ID` from `.env.local`.
+
+Example:
+
+```env
+VITE_ESI_CLIENT_ID=your_client_id_here
+```
+
+Create an application at EVE Developers with:
+
+- Connection type: `Authentication & API Access`
+- Callback URL for local dev: `http://localhost:5173/callback`
+- Callback URL for container use: `http://localhost:5173/callback`
+- Scopes:
+  - `esi-skills.read_skills.v1`
+  - `esi-clones.read_implants.v1`
+
+The callback path is derived from `window.location.origin`, so the host and port must match the URL you actually use in the browser.
+
+## Useful Commands
+
+```bash
+npm run lint
+npm run build
+npm test
+make lint
+make build
+make test
+```
+
+## WSL Notes
+
+- If WSL shows `docker: command not found`, enable this distro under Docker Desktop:
+  `Settings -> Resources -> WSL Integration`.
+- If Docker commands launched from WSL fail before connecting, Docker Desktop itself may not be running.
+- If `build` or `test` fails with Vite or Vitest startup errors on Node `18`, switch this shell to Node `22` with `nvm use`.

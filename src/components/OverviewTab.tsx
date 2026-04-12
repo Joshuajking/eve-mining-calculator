@@ -44,6 +44,8 @@ interface Props {
 type Mode = 'fleet' | 'characters' | 'theorycrafting';
 type SnapCol = 'ore' | 'iskPerM3' | 'volumeM3' | 'timeSeconds' | 'scanISK' | 'jitaISK' | 'compressedISK';
 type ScanType = ReturnType<typeof detectScanType>;
+const KEY_OVERVIEW_MODE = 'emc_overview_mode';
+const VALID_MODES: Mode[] = ['fleet', 'characters', 'theorycrafting'];
 
 /**
  * Returns true if the ship's modules are appropriate for the scanned resource.
@@ -125,7 +127,10 @@ export default function OverviewTab({
   theoryChars, theoryBooster,
   onSetTheoryChars, onSetTheoryBooster, onSetTheorySession,
 }: Props) {
-  const [mode, setMode] = useState<Mode>('fleet');
+  const [mode, setMode] = useState<Mode>(() => {
+    const saved = localStorage.getItem(KEY_OVERVIEW_MODE);
+    return VALID_MODES.includes(saved as Mode) ? (saved as Mode) : 'fleet';
+  });
   const [snapSort, setSnapSort] = useState<SnapCol>('iskPerM3');
   const [snapDir,  setSnapDir]  = useState<'asc' | 'desc'>('desc');
 
@@ -224,6 +229,10 @@ export default function OverviewTab({
     if (scanText) localStorage.setItem('emc_scan_text', scanText);
     else localStorage.removeItem('emc_scan_text');
   }, [scanText]);
+
+  useEffect(() => {
+    localStorage.setItem(KEY_OVERVIEW_MODE, mode);
+  }, [mode]);
 
   // On first mount, push any restored parsed rows up to the parent (ResultsTable)
   const onParsedRef = useCallback(onParsed, []); // eslint-disable-line
